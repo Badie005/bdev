@@ -96,73 +96,81 @@ func chatCmd() *cobra.Command {
 		Short: "Chat with the AI assistant",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c := getClient()
-			m := getMemory()
-
-			if !c.IsAvailable() {
-				return fmt.Errorf("Ollama is not running. Start it with: ollama serve")
-			}
-
-			prompt := strings.Join(args, " ")
-
-			// Add user message to memory
-			if !noMemory {
-				m.Add("user", prompt)
-			}
-
-			// Prepare messages
-			var messages []engine.Message
-			if noMemory {
-				messages = []engine.Message{{Role: "user", Content: prompt}}
-			} else {
-				messages = m.GetContextWithSystem(getSystemPrompt())
-			}
-
-			// Create context with cancellation
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-
-			// Handle Ctrl+C
-			sigChan := make(chan os.Signal, 1)
-			signal.Notify(sigChan, os.Interrupt)
-			go func() {
-				<-sigChan
-				cancel()
-			}()
-
-			// Stream response
-			fmt.Println()
-			output, errChan := c.Chat(ctx, messages)
-
-			var fullResponse strings.Builder
-			for chunk := range output {
-				fmt.Print(chunk)
-				fullResponse.WriteString(chunk)
-			}
-			fmt.Println()
-			fmt.Println()
-
-			// Check for errors
-			select {
-			case err := <-errChan:
-				if err != nil {
-					return err
-				}
-			default:
-			}
-
-			// Save response to memory
-			if !noMemory && fullResponse.Len() > 0 {
-				m.Add("assistant", fullResponse.String())
-				_ = m.Save() // Non-critical: best effort persistence
-			}
-
-			return nil
+			return handleChat(cmd.Context(), args, noMemory)
 		},
 	}
 
 	cmd.Flags().BoolVar(&noMemory, "no-memory", false, "Don't use conversation memory")
 	return cmd
+}
+
+func handleChat(ctx context.Context, args []string, noMemory bool) error {
+	c := getClient()
+	m := getMemory()
+
+	if !c.IsAvailable() {
+		return fmt.Errorf("ollama is not running. Start it with: ollama serve")
+	}
+
+	prompt := strings.Join(args, " ")
+
+	// Add user message to memory
+	if !noMemory {
+		m.Add("user", prompt)
+	}
+
+	// Prepare messages
+	var messages []engine.Message
+	if noMemory {
+		messages = []engine.Message{{Role: "user", Content: prompt}}
+	} else {
+		messages = m.GetContextWithSystem(getSystemPrompt())
+	}
+
+	// Create context with cancellation
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// Handle Ctrl+C
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, os.Interrupt)
+	go func() {
+		<-sigChan
+		cancel()
+	}()
+
+	return streamChatResponse(ctx, c, m, messages, noMemory)
+}
+
+func streamChatResponse(ctx context.Context, c *engine.Client, m *memory.Memory, messages []engine.Message, noMemory bool) error {
+	// Stream response
+	fmt.Println()
+	output, errChan := c.Chat(ctx, messages)
+
+	var fullResponse strings.Builder
+	for chunk := range output {
+		fmt.Print(chunk)
+		fullResponse.WriteString(chunk)
+	}
+	fmt.Println()
+	fmt.Println()
+
+	// Check for errors
+	select {
+	case err := <-errChan:
+		if err != nil {
+			return err
+		}
+	default:
+	}
+
+	// Save response to memory
+	if !noMemory && fullResponse.Len() > 0 {
+		m.Add("assistant", fullResponse.String())
+		_ = m.Save() // Non-critical: best effort persistence
+	}
+
+	return nil
 }
 
 // ============================================================

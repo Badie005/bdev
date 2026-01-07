@@ -288,7 +288,7 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	c := getClient()
 
 	if !c.IsAvailable() {
-		return fmt.Errorf("Ollama is not running. Start it with: ollama serve")
+		return fmt.Errorf("ollama is not running. Start it with: ollama serve")
 	}
 
 	// Read file
@@ -297,6 +297,21 @@ func runAgentOnFile(agent Agent, filePath string) error {
 		return fmt.Errorf("failed to read file: %w", err)
 	}
 
+	prompt := buildAgentPrompt(filePath, content)
+
+	// Prepare messages
+	messages := []engine.Message{
+		{Role: "system", Content: agent.SystemPrompt()},
+		{Role: "user", Content: prompt},
+	}
+
+	fmt.Println(ui.Bold(fmt.Sprintf("[%s] Analyzing %s...", agent.Name(), filePath)))
+	fmt.Println()
+
+	return streamAgentResponse(c, messages)
+}
+
+func buildAgentPrompt(filePath string, content []byte) string {
 	// Get absolute path
 	absPath, err := filepath.Abs(filePath)
 	if err != nil {
@@ -325,18 +340,11 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	}
 
 	// Build prompt
-	prompt := fmt.Sprintf("File: %s\nLanguage: %s%s\n\n```%s\n%s\n```",
+	return fmt.Sprintf("File: %s\nLanguage: %s%s\n\n```%s\n%s\n```",
 		filePath, lang, projectContext, lang, string(content))
+}
 
-	// Prepare messages
-	messages := []engine.Message{
-		{Role: "system", Content: agent.SystemPrompt()},
-		{Role: "user", Content: prompt},
-	}
-
-	fmt.Println(ui.Bold(fmt.Sprintf("[%s] Analyzing %s...", agent.Name(), filePath)))
-	fmt.Println()
-
+func streamAgentResponse(c *engine.Client, messages []engine.Message) error {
 	// Create context with cancellation
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

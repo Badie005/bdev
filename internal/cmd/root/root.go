@@ -133,12 +133,28 @@ func printCommandGroup(parent *cobra.Command, names []string) {
 }
 
 func registerShortcuts() {
-	// bdev list - shortcut for projects list
+	registerProjectShortcuts()
+	registerLintShortcut()
+	registerDemoShortcut()
+}
+
+func registerProjectShortcuts() {
+	shortcuts := []struct {
+		use   string
+		short string
+		run   func(r *runner.Runner) error
+	}{
+		{"start", "Start development server (current project)", func(r *runner.Runner) error { return r.Start() }},
+		{"test", "Run tests (current project)", func(r *runner.Runner) error { return r.Test(false) }},
+		{"build", "Build for production (current project)", func(r *runner.Runner) error { return r.Build() }},
+		{"install", "Install dependencies (current project)", func(r *runner.Runner) error { return r.Install() }},
+	}
+
+	// bdev list - special case since it delegates
 	rootCmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "List all projects (shortcut for 'projects list')",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Delegate to projects list
 			projectsCmd, _, _ := rootCmd.Find([]string{"projects", "list"})
 			if projectsCmd != nil {
 				return projectsCmd.RunE(projectsCmd, args)
@@ -147,59 +163,23 @@ func registerShortcuts() {
 		},
 	})
 
-	// bdev start - start dev server in current project
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "start",
-		Short: "Start development server (current project)",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := runner.NewFromCwd()
-			if err != nil {
-				return err
-			}
-			return r.Start()
-		},
-	})
+	for _, s := range shortcuts {
+		shortcut := s // capture
+		rootCmd.AddCommand(&cobra.Command{
+			Use:   shortcut.use,
+			Short: shortcut.short,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				r, err := runner.NewFromCwd()
+				if err != nil {
+					return err
+				}
+				return shortcut.run(r)
+			},
+		})
+	}
+}
 
-	// bdev test - run tests in current project
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "test",
-		Short: "Run tests (current project)",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := runner.NewFromCwd()
-			if err != nil {
-				return err
-			}
-			return r.Test(false)
-		},
-	})
-
-	// bdev build - build current project
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "build",
-		Short: "Build for production (current project)",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := runner.NewFromCwd()
-			if err != nil {
-				return err
-			}
-			return r.Build()
-		},
-	})
-
-	// bdev install - install dependencies
-	rootCmd.AddCommand(&cobra.Command{
-		Use:   "install",
-		Short: "Install dependencies (current project)",
-		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := runner.NewFromCwd()
-			if err != nil {
-				return err
-			}
-			return r.Install()
-		},
-	})
-
-	// bdev lint - run linter
+func registerLintShortcut() {
 	var fix bool
 	lintCmd := &cobra.Command{
 		Use:   "lint",
@@ -214,8 +194,9 @@ func registerShortcuts() {
 	}
 	lintCmd.Flags().BoolVar(&fix, "fix", false, "Auto-fix issues")
 	rootCmd.AddCommand(lintCmd)
+}
 
-	// bdev demo - show visual components
+func registerDemoShortcut() {
 	rootCmd.AddCommand(&cobra.Command{
 		Use:     "demo",
 		Aliases: []string{"ui"},

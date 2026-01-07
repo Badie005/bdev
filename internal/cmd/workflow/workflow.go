@@ -102,98 +102,107 @@ func runCmd() *cobra.Command {
 				return err
 			}
 
-			// Check if workflow needs secrets
-			needsSecrets := false
-			// Naive check in steps
-			for _, s := range wf.Steps {
-				if strings.Contains(s.Run, "secrets.") || strings.Contains(s.Cwd, "secrets.") {
-					needsSecrets = true
-					break
-				}
-				for _, v := range s.Env {
-					if strings.Contains(v, "secrets.") {
-						needsSecrets = true
-						break
-					}
-				}
+			if err := prepareVault(eng, wf, withSecrets); err != nil {
+				return err
 			}
 
-			// Also check workflow env
-			if !needsSecrets {
-				for _, v := range wf.Env {
-					if strings.Contains(v, "secrets.") {
-						needsSecrets = true
-						break
-					}
-				}
-			}
-
-			// Handle Vault Unlock
-			if (needsSecrets || withSecrets) && eng.Vault != nil {
-				// We need to match the Vault interface method Unlock, but Engine defines Vault as interface
-				// We know concrete type is *vault.Vault so we assert or use the concrete type method
-				if v, ok := eng.Vault.(*vault.Vault); ok {
-					if v.Exists() {
-						fmt.Print(ui.Bold("Vault password required: "))
-						bytePassword, err := term.ReadPassword(int(os.Stdin.Fd()))
-						fmt.Println()
-						if err != nil {
-							return fmt.Errorf("failed to read password: %w", err)
-						}
-
-						if err := v.Unlock(string(bytePassword)); err != nil {
-							return fmt.Errorf("failed to unlock vault: %w", err)
-						}
-						fmt.Println(ui.Success("Vault unlocked"))
-						fmt.Println()
-					} else {
-						fmt.Println(ui.Warning("Vault not initialized. Secrets will not be expanded."))
-					}
-				}
-			}
-
-			fmt.Println(ui.Bold("Running: " + wf.Name))
-			if wf.Description != "" {
-				fmt.Println(ui.Muted(wf.Description))
-			}
-			fmt.Println()
-
-			// ... (Callback setup remains same)
-
-			stepNum := 0
-			eng.OnStep = func(step workflow.Step, result *workflow.StepResult) {
-				stepNum++
-				status := ui.Success(ui.ActiveGlyphs.Check)
-				if !result.Success {
-					status = ui.Error(ui.ActiveGlyphs.Cross)
-				}
-				fmt.Printf("%s %d. %s %s\n", status, stepNum, step.Name, ui.Muted(fmt.Sprintf("(%s)", result.Duration.Round(100*1e6))))
-
-				if verbose && result.Output != "" {
-					fmt.Println(ui.Muted(result.Output))
-				}
-			}
-
-			result := eng.Execute(wf)
-
-			fmt.Println()
-			if result.Success {
-				fmt.Println(ui.Success("Workflow completed successfully"))
-			} else {
-				fmt.Println(ui.Error("Workflow failed"))
-			}
-			fmt.Printf("Total time: %s\n", ui.Muted(result.Duration.Round(100*1e6).String()))
-
-			if !result.Success {
-				return fmt.Errorf("workflow failed")
-			}
-			return nil
+			return executeWorkflow(eng, wf, verbose)
 		},
 	}
 
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show step output")
 	cmd.Flags().BoolVar(&withSecrets, "secrets", false, "Force unlock vault")
 	return cmd
+}
+
+func prepareVault(eng *workflow.Engine, wf *workflow.Workflow, forceSecrets bool) error {
+	if eng.Vault == nil {
+		return nil
+	}
+
+	if !forceSecrets && !needsSecrets(wf) {
+		return nil
+	}
+
+	v, ok := eng.Vault.(*vault.Vault)
+	if !ok {
+		return nil
+	}
+
+	if !v.Exists() {
+		fmt.Println(ui.Warning("Vault not initialized. Secrets will not be expanded."))
+		return nil
+	}
+
+	fmt.Print(ui.Bold("Vault password required: "))
+	bytePassword, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
+	if err != nil {
+		return fmt.Errorf("failed to read password: %w", err)
+	}
+
+	if err := v.Unlock(string(bytePassword)); err != nil {
+		return fmt.Errorf("failed to unlock vault: %w", err)
+	}
+	fmt.Println(ui.Success("Vault unlocked"))
+	fmt.Println()
+	return nil
+}
+
+func needsSecrets(wf *workflow.Workflow) bool {
+	for _, s := range wf.Steps {
+		if strings.Contains(s.Run, "secrets.") || strings.Contains(s.Cwd, "secrets.") {
+			return true
+		}
+		for _, v := range s.Env {
+			if strings.Contains(v, "secrets.") {
+				return true
+			}
+		}
+	}
+	for _, v := range wf.Env {
+		if strings.Contains(v, "secrets.") {
+			return true
+		}
+	}
+	return false
+}
+
+func executeWorkflow(eng *workflow.Engine, wf *workflow.Workflow, verbose bool) error {
+	fmt.Println(ui.Bold("Running: " + wf.Name))
+	if wf.Description != "" {
+		fmt.Println(ui.Muted(wf.Description))
+	}
+	fmt.Println()
+
+	stepNum := 0
+	eng.OnStep = func(step workflow.Step, result *workflow.StepResult) {
+		stepNum++
+		status := ui.Success(ui.ActiveGlyphs.Check)
+		if !result.Success {
+			status = ui.Error(ui.ActiveGlyphs.Cross)
+		}
+		fmt.Printf("%s %d. %s %s\n", status, stepNum, step.Name, ui.Muted(fmt.Sprintf("(%s)", result.Duration.Round(100*1e6))))
+
+		if verbose && result.Output != "" {
+			fmt.Println(ui.Muted(result.Output))
+		}
+	}
+
+	result := eng.Execute(wf)
+
+	fmt.Println()
+	if result.Success {
+		fmt.Println(ui.Success("Workflow completed successfully"))
+	} else {
+		fmt.Println(ui.Error("Workflow failed"))
+	}
+	fmt.Printf("Total time: %s\n", ui.Muted(result.Duration.Round(100*1e6).String()))
+
+	if !result.Success {
+		return fmt.Errorf("workflow failed")
+	}
+	return nil
 }
 
 // ============================================================
