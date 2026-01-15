@@ -27,7 +27,7 @@ type Repo interface {
 	DiffStat(staged bool) (string, error)
 
 	// Remote returns the origin remote URL
-	Remote() string
+	Remote() (string, error)
 
 	// LastCommit returns the most recent commit
 	LastCommit() (*Commit, error)

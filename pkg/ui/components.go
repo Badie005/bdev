@@ -15,12 +15,14 @@ import (
 // │ 1. PROGRESS BAR (9 Phases per User Spec)                                    │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// ProgressFrame represents a single frame of a progress bar
 type ProgressFrame struct {
 	Bar         string
 	Percentage  int
 	Description string
 }
 
+// ProgressBuild defines the standard build progress sequence
 var ProgressBuild = []ProgressFrame{
 	{Bar: "[░░░░░░░░░░░░░░░░░░░░]", Percentage: 0, Description: "Initializing"},
 	{Bar: "[██░░░░░░░░░░░░░░░░░░]", Percentage: 12, Description: "Parsing modules"},
@@ -37,8 +39,10 @@ var ProgressBuild = []ProgressFrame{
 // │ 2. STATUS INDICATORS (Spinners per User Spec)                               │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// StatusFrames represents a sequence of spinner frames
 type StatusFrames []string
 
+// Standard spinner styles
 var (
 	StatusLoading    = StatusFrames(ActiveGlyphs.SpinnerDefault)
 	StatusProcessing = StatusFrames(ActiveGlyphs.SpinnerBuild)
@@ -49,6 +53,7 @@ var (
 // │ 3. SEPARATORS (User Spec)                                                   │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// Separator styles
 const (
 	SeparatorLight  = `─────────────────────────────────────────────────────────────`
 	SeparatorMedium = `═════════════════════════════════════════════════════════════`
@@ -59,6 +64,7 @@ const (
 // │ 4. BOX COMPONENT (User Spec - 3 Styles)                                     │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// BoxStyle defines the visual style of a box
 type BoxStyle string
 
 const (
@@ -67,6 +73,7 @@ const (
 	BoxStyleDouble  BoxStyle = "double"
 )
 
+// Box represents a framed content area
 type Box struct {
 	Width   int
 	Title   string
@@ -74,53 +81,64 @@ type Box struct {
 	Style   BoxStyle
 }
 
+// Render returns the string representation of the box
 func (b *Box) Render() string {
-	var tl, tr, bl, br, h, v string
+	tl, tr, bl, br, h, v := b.getBorders()
+	header := b.renderHeader(tl, tr, h)
+	body := b.renderBody(v)
+	footer := b.renderFooter(bl, br, h)
 
+	return header + "\n" + body + footer
+}
+
+func (b *Box) getBorders() (tl, tr, bl, br, h, v string) {
 	switch b.Style {
 	case BoxStyleRounded:
-		tl, tr = ActiveGlyphs.RoundTopLeft, ActiveGlyphs.RoundTopRight
-		bl, br = ActiveGlyphs.RoundBottomLeft, ActiveGlyphs.RoundBottomRight
-		h, v = ActiveGlyphs.BoxHorizontal, ActiveGlyphs.BoxVertical
+		return ActiveGlyphs.RoundTopLeft, ActiveGlyphs.RoundTopRight,
+			ActiveGlyphs.RoundBottomLeft, ActiveGlyphs.RoundBottomRight,
+			ActiveGlyphs.BoxHorizontal, ActiveGlyphs.BoxVertical
 	case BoxStyleDouble:
-		tl, tr = ActiveGlyphs.DoubleTopLeft, ActiveGlyphs.DoubleTopRight
-		bl, br = ActiveGlyphs.DoubleBottomLeft, ActiveGlyphs.DoubleBottomRight
-		h, v = ActiveGlyphs.DoubleHorizontal, ActiveGlyphs.DoubleVertical
+		return ActiveGlyphs.DoubleTopLeft, ActiveGlyphs.DoubleTopRight,
+			ActiveGlyphs.DoubleBottomLeft, ActiveGlyphs.DoubleBottomRight,
+			ActiveGlyphs.DoubleHorizontal, ActiveGlyphs.DoubleVertical
 	default: // light
-		tl, tr = ActiveGlyphs.BoxTopLeft, ActiveGlyphs.BoxTopRight
-		bl, br = ActiveGlyphs.BoxBottomLeft, ActiveGlyphs.BoxBottomRight
-		h, v = ActiveGlyphs.BoxHorizontal, ActiveGlyphs.BoxVertical
+		return ActiveGlyphs.BoxTopLeft, ActiveGlyphs.BoxTopRight,
+			ActiveGlyphs.BoxBottomLeft, ActiveGlyphs.BoxBottomRight,
+			ActiveGlyphs.BoxHorizontal, ActiveGlyphs.BoxVertical
 	}
+}
 
-	// Header
+func (b *Box) renderHeader(tl, tr, h string) string {
 	titleLen := len(b.Title)
 	headerWidth := b.Width - titleLen - 4
 	if headerWidth < 0 {
 		headerWidth = 0
 	}
-	header := fmt.Sprintf("%s%s %s %s%s", tl, h, b.Title, strings.Repeat(h, headerWidth), tr)
+	return fmt.Sprintf("%s%s %s %s%s", tl, h, b.Title, strings.Repeat(h, headerWidth), tr)
+}
 
-	// Content
+func (b *Box) renderBody(v string) string {
 	contentLines := strings.Split(b.Content, "\n")
-	body := ""
+	var body strings.Builder
 	for _, line := range contentLines {
 		padding := b.Width - len(line) - 4
 		if padding < 0 {
 			padding = 0
 		}
-		body += fmt.Sprintf("%s  %s%s  %s\n", v, line, strings.Repeat(" ", padding), v)
+		body.WriteString(fmt.Sprintf("%s  %s%s  %s\n", v, line, strings.Repeat(" ", padding), v))
 	}
+	return body.String()
+}
 
-	// Footer
-	footer := fmt.Sprintf("%s%s%s", bl, strings.Repeat(h, b.Width-2), br)
-
-	return header + "\n" + body + footer
+func (b *Box) renderFooter(bl, br, h string) string {
+	return fmt.Sprintf("%s%s%s", bl, strings.Repeat(h, b.Width-2), br)
 }
 
 // ┌─────────────────────────────────────────────────────────────────────────────┐
 // │ 5. PROMPT STYLES (User Spec)                                                │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// Prompt symbols
 var (
 	PromptSpine   = "┃"
 	PromptPointer = ActiveGlyphs.Pointer
@@ -130,18 +148,22 @@ var (
 // │ 6. STATUS MESSAGES (User Spec)                                              │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// MessageSuccess formats a success message
 func MessageSuccess(msg string) string {
 	return fmt.Sprintf("%s  %s", Success(ActiveGlyphs.Check), msg)
 }
 
+// MessageError formats an error message
 func MessageError(msg string) string {
 	return fmt.Sprintf("%s  %s", Error(ActiveGlyphs.Cross), msg)
 }
 
+// MessageWarning formats a warning message
 func MessageWarning(msg string) string {
 	return fmt.Sprintf("%s  %s", Warning(ActiveGlyphs.Warning), msg)
 }
 
+// MessageInfo formats an informational message
 func MessageInfo(msg string) string {
 	return fmt.Sprintf("%s  %s", Info(ActiveGlyphs.Info), msg)
 }
@@ -150,6 +172,7 @@ func MessageInfo(msg string) string {
 // │ 7. WELCOME HEADER (User Spec - Double Box)                                  │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// PrintWelcome displays the standard welcome banner
 func PrintWelcome() {
 	width := 58
 
@@ -184,6 +207,7 @@ func PrintWelcome() {
 	fmt.Println()
 }
 
+// PrintWelcomeWithVersion displays the welcome banner (version arguments ignored for now)
 func PrintWelcomeWithVersion(version, goVersion string) {
 	PrintWelcome()
 }
@@ -192,12 +216,14 @@ func PrintWelcomeWithVersion(version, goVersion string) {
 // │ 8. UTILITY FUNCTIONS                                                        │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// PrintHeader prints a section header
 func PrintHeader(header string) {
 	fmt.Println()
 	fmt.Println(Bold(header))
 	fmt.Println(Muted(SeparatorMedium))
 }
 
+// PrintProgressBar prints a single progress bar frame
 func PrintProgressBar(frame ProgressFrame) {
 	fmt.Printf("\r%s %3d%%  %s",
 		Primary(frame.Bar),
@@ -205,6 +231,7 @@ func PrintProgressBar(frame ProgressFrame) {
 		Muted(frame.Description))
 }
 
+// AnimateProgress animates a sequence of progress frames
 func AnimateProgress(frames []ProgressFrame, delayMs int) {
 	for _, frame := range frames {
 		PrintProgressBar(frame)
@@ -213,6 +240,7 @@ func AnimateProgress(frames []ProgressFrame, delayMs int) {
 	fmt.Println()
 }
 
+// AnimateStatus animates a status spinner for a duration
 func AnimateStatus(frames StatusFrames, description string, duration time.Duration) {
 	start := time.Now()
 	frameIndex := 0
@@ -227,6 +255,7 @@ func AnimateStatus(frames StatusFrames, description string, duration time.Durati
 	fmt.Println()
 }
 
+// ClearLine clears the current terminal line
 func ClearLine() {
 	fmt.Print("\r\033[K")
 }
@@ -235,6 +264,7 @@ func ClearLine() {
 // │ 9. SPINNER COMPONENT (User Spec - 80ms)                                     │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// Spinner represents an indeterminate progress indicator
 type Spinner struct {
 	Frames      StatusFrames
 	Description string
@@ -243,6 +273,7 @@ type Spinner struct {
 	active      bool
 }
 
+// NewSpinner creates a new spinner
 func NewSpinner(description string) *Spinner {
 	return &Spinner{
 		Frames:      StatusLoading,
@@ -252,6 +283,7 @@ func NewSpinner(description string) *Spinner {
 	}
 }
 
+// NewSpinnerWithStyle creates a new spinner with a specific style
 func NewSpinnerWithStyle(description, style string) *Spinner {
 	var frames StatusFrames
 	switch style {
@@ -270,6 +302,7 @@ func NewSpinnerWithStyle(description, style string) *Spinner {
 	}
 }
 
+// Start starts the spinner animation
 func (s *Spinner) Start() {
 	if s.active {
 		return
@@ -292,6 +325,7 @@ func (s *Spinner) Start() {
 	}()
 }
 
+// Stop stops the spinner animation
 func (s *Spinner) Stop() {
 	if !s.active {
 		return
@@ -301,11 +335,13 @@ func (s *Spinner) Stop() {
 	ClearLine()
 }
 
+// Success stops the spinner and prints a success message
 func (s *Spinner) Success(msg string) {
 	s.Stop()
 	fmt.Println(MessageSuccess(msg))
 }
 
+// Error stops the spinner and prints an error message
 func (s *Spinner) Error(msg string) {
 	s.Stop()
 	fmt.Println(MessageError(msg))
@@ -315,6 +351,7 @@ func (s *Spinner) Error(msg string) {
 // │ 10. BOOT SEQUENCE (User Spec - 600ms)                                       │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// AnimateBoot runs the system boot animation
 func AnimateBoot() {
 	AnimateStatus(StatusProcessing, "Initializing system core...", 600*time.Millisecond)
 	ClearLine()
@@ -326,6 +363,7 @@ func AnimateBoot() {
 // │ 11. DEMO (Full Component Showcase)                                          │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// Demo runs a demonstration of all UI components
 func Demo() {
 	PrintHeader("OMEGA DESIGN SYSTEM v2.0 :: DEMO")
 

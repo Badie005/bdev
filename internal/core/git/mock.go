@@ -10,7 +10,7 @@ type MockRepository struct {
 	ListBranchesFunc    func() ([]BranchInfo, error)
 	DiffFunc            func(staged bool) (string, error)
 	DiffStatFunc        func(staged bool) (string, error)
-	RemoteFunc          func() string
+	RemoteFunc          func() (string, error)
 	LastCommitFunc      func() (*Commit, error)
 	AddFunc             func(files ...string) error
 	CommitFunc          func(message string, all bool) error
@@ -91,12 +91,12 @@ func (m *MockRepository) DiffStat(staged bool) (string, error) {
 	return "", nil
 }
 
-func (m *MockRepository) Remote() string {
+func (m *MockRepository) Remote() (string, error) {
 	m.Calls = append(m.Calls, "Remote")
 	if m.RemoteFunc != nil {
 		return m.RemoteFunc()
 	}
-	return "https://github.com/test/repo.git"
+	return "https://github.com/test/repo.git", nil
 }
 
 func (m *MockRepository) LastCommit() (*Commit, error) {
