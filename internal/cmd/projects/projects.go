@@ -32,6 +32,20 @@ func NewCommand() *cobra.Command {
 	return cmd
 }
 
+// validateProjectName ensures the project name is safe to use in paths
+func validateProjectName(name string) error {
+	if name == "" {
+		return fmt.Errorf("project name cannot be empty")
+	}
+	if strings.Contains(name, "/") || strings.Contains(name, "\\") {
+		return fmt.Errorf("project name cannot contain path separators")
+	}
+	if name == "." || name == ".." {
+		return fmt.Errorf("invalid project name")
+	}
+	return nil
+}
+
 // ============================================================
 // LIST
 // ============================================================
@@ -57,24 +71,7 @@ func listCmd() *cobra.Command {
 				return nil
 			}
 
-			fmt.Println(ui.Bold(fmt.Sprintf("Projects (%d)", len(projectList))))
-			fmt.Println(ui.Muted(ui.SeparatorLight))
-			fmt.Println()
-
-			for _, p := range projectList {
-				icon := p.Type.Icon()
-				typeName := p.Type.String()
-
-				line := fmt.Sprintf("  %s %s", icon, ui.Bold(p.Name))
-				line += ui.Muted(fmt.Sprintf(" (%s)", typeName))
-
-				if p.GitBranch != "" {
-					line += ui.Primary(fmt.Sprintf(" [%s]", p.GitBranch))
-				}
-
-				fmt.Println(line)
-			}
-
+			printProjectList(projectList)
 			return nil
 		},
 	}
@@ -82,6 +79,26 @@ func listCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&sortBy, "sort", "s", "name", "Sort by: name, type, date")
 	cmd.Flags().StringVarP(&filterType, "type", "t", "", "Filter by type")
 	return cmd
+}
+
+func printProjectList(projectList []projects.Project) {
+	fmt.Println(ui.Bold(fmt.Sprintf("Projects (%d)", len(projectList))))
+	fmt.Println(ui.Muted(ui.SeparatorLight))
+	fmt.Println()
+
+	for _, p := range projectList {
+		icon := p.Type.Icon()
+		typeName := p.Type.String()
+
+		line := fmt.Sprintf("  %s %s", icon, ui.Bold(p.Name))
+		line += ui.Muted(fmt.Sprintf(" (%s)", typeName))
+
+		if p.GitBranch != "" {
+			line += ui.Primary(fmt.Sprintf(" [%s]", p.GitBranch))
+		}
+
+		fmt.Println(line)
+	}
 }
 
 // ============================================================
@@ -94,8 +111,12 @@ func openCmd() *cobra.Command {
 		Short: "Open project in VS Code",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg := config.Get()
 			projectName := args[0]
+			if err := validateProjectName(projectName); err != nil {
+				return err
+			}
+
+			cfg := config.Get()
 
 			// Find project
 			projectPath := filepath.Join(cfg.Paths.Projects, projectName)
@@ -125,43 +146,26 @@ func runCmd() *cobra.Command {
 		Short: "Run a project script",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg := config.Get()
 			projectName := args[0]
+			if err := validateProjectName(projectName); err != nil {
+				return err
+			}
+
 			script := "dev"
 			if len(args) > 1 {
 				script = args[1]
 			}
 
+			cfg := config.Get()
 			projectPath := filepath.Join(cfg.Paths.Projects, projectName)
 			project := projects.Analyze(projectPath)
 			if project == nil {
 				return fmt.Errorf("project not found: %s", projectName)
 			}
 
-			// Get the appropriate command
-			var runCmd *exec.Cmd
-			switch script {
-			case "dev", "start":
-				bin, cmdArgs := project.GetStartCommand()
-				if bin == "" {
-					return fmt.Errorf("no start command for this project type")
-				}
-				runCmd = exec.Command(bin, cmdArgs...)
-			case "test":
-				bin, cmdArgs := project.GetTestCommand()
-				if bin == "" {
-					return fmt.Errorf("no test command for this project type")
-				}
-				runCmd = exec.Command(bin, cmdArgs...)
-			case "build":
-				bin, cmdArgs := project.GetBuildCommand()
-				if bin == "" {
-					return fmt.Errorf("no build command for this project type")
-				}
-				runCmd = exec.Command(bin, cmdArgs...)
-			default:
-				// Run npm script
-				runCmd = exec.Command("npm", "run", script)
+			runCmd, err := getRunCommand(project, script)
+			if err != nil {
+				return err
 			}
 
 			runCmd.Dir = projectPath
@@ -174,6 +178,32 @@ func runCmd() *cobra.Command {
 
 			return runCmd.Run()
 		},
+	}
+}
+
+func getRunCommand(project *projects.Project, script string) (*exec.Cmd, error) {
+	switch script {
+	case "dev", "start":
+		bin, cmdArgs := project.GetStartCommand()
+		if bin == "" {
+			return nil, fmt.Errorf("no start command for this project type")
+		}
+		return exec.Command(bin, cmdArgs...), nil
+	case "test":
+		bin, cmdArgs := project.GetTestCommand()
+		if bin == "" {
+			return nil, fmt.Errorf("no test command for this project type")
+		}
+		return exec.Command(bin, cmdArgs...), nil
+	case "build":
+		bin, cmdArgs := project.GetBuildCommand()
+		if bin == "" {
+			return nil, fmt.Errorf("no build command for this project type")
+		}
+		return exec.Command(bin, cmdArgs...), nil
+	default:
+		// Run npm script
+		return exec.Command("npm", "run", script), nil
 	}
 }
 
@@ -195,14 +225,7 @@ func findCmd() *cobra.Command {
 				return err
 			}
 
-			matches := make([]projects.Project, 0)
-			queryLower := strings.ToLower(query)
-
-			for _, p := range projectList {
-				if containsIgnoreCase(p.Name, queryLower) {
-					matches = append(matches, p)
-				}
-			}
+			matches := findMatches(projectList, query)
 
 			if len(matches) == 0 {
 				fmt.Println(ui.Muted("No projects matching: " + query))
@@ -219,6 +242,18 @@ func findCmd() *cobra.Command {
 	}
 }
 
+func findMatches(projectList []projects.Project, query string) []projects.Project {
+	matches := make([]projects.Project, 0)
+	queryLower := strings.ToLower(query)
+
+	for _, p := range projectList {
+		if containsIgnoreCase(p.Name, queryLower) {
+			matches = append(matches, p)
+		}
+	}
+	return matches
+}
+
 func containsIgnoreCase(s, substr string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(substr))
 }
@@ -233,42 +268,48 @@ func describeCmd() *cobra.Command {
 		Short: "Show detailed project information",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg := config.Get()
 			projectName := args[0]
+			if err := validateProjectName(projectName); err != nil {
+				return err
+			}
 
+			cfg := config.Get()
 			projectPath := filepath.Join(cfg.Paths.Projects, projectName)
 			project := projects.Analyze(projectPath)
 			if project == nil {
 				return fmt.Errorf("project not found: %s", projectName)
 			}
 
-			fmt.Println(ui.Bold(project.Name))
-			fmt.Println(ui.Muted(ui.SeparatorLight))
-			fmt.Printf("  %s %s\n", ui.Primary("Type:"), project.Type.String())
-			fmt.Printf("  %s %s\n", ui.Primary("Path:"), project.Path)
-
-			if project.Framework != "" {
-				fmt.Printf("  %s %s\n", ui.Primary("Framework:"), project.Framework)
-			}
-
-			if project.HasGit {
-				fmt.Printf("  %s %s\n", ui.Primary("Git:"), ui.Success("yes"))
-				fmt.Printf("  %s %s\n", ui.Primary("Branch:"), project.GitBranch)
-			}
-
-			// Scripts
-			if len(project.Scripts) > 0 {
-				fmt.Println()
-				fmt.Println(ui.Bold("Available Scripts:"))
-				for name, script := range project.Scripts {
-					if len(script) > 50 {
-						script = script[:50] + "..."
-					}
-					fmt.Printf("  %s %s\n", ui.Primary(name+":"), ui.Muted(script))
-				}
-			}
-
+			printProjectDescription(project)
 			return nil
 		},
+	}
+}
+
+func printProjectDescription(project *projects.Project) {
+	fmt.Println(ui.Bold(project.Name))
+	fmt.Println(ui.Muted(ui.SeparatorLight))
+	fmt.Printf("  %s %s\n", ui.Primary("Type:"), project.Type.String())
+	fmt.Printf("  %s %s\n", ui.Primary("Path:"), project.Path)
+
+	if project.Framework != "" {
+		fmt.Printf("  %s %s\n", ui.Primary("Framework:"), project.Framework)
+	}
+
+	if project.HasGit {
+		fmt.Printf("  %s %s\n", ui.Primary("Git:"), ui.Success("yes"))
+		fmt.Printf("  %s %s\n", ui.Primary("Branch:"), project.GitBranch)
+	}
+
+	// Scripts
+	if len(project.Scripts) > 0 {
+		fmt.Println()
+		fmt.Println(ui.Bold("Available Scripts:"))
+		for name, script := range project.Scripts {
+			if len(script) > 50 {
+				script = script[:50] + "..."
+			}
+			fmt.Printf("  %s %s\n", ui.Primary(name+":"), ui.Muted(script))
+		}
 	}
 }

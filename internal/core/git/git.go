@@ -341,76 +341,90 @@ func ParseStatus(output string) *Status {
 			continue
 		}
 
-		// Branch info
-		if strings.HasPrefix(line, "# branch.head ") {
-			status.Branch = strings.TrimPrefix(line, "# branch.head ")
-			continue
-		}
-		if strings.HasPrefix(line, "# branch.upstream ") {
-			status.Remote = strings.TrimPrefix(line, "# branch.upstream ")
-			continue
-		}
-		if strings.HasPrefix(line, "# branch.ab ") {
-			ab := strings.TrimPrefix(line, "# branch.ab ")
-			parts := strings.Fields(ab)
-			if len(parts) >= 2 {
-				status.Ahead, _ = strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
-				status.Behind, _ = strconv.Atoi(strings.TrimPrefix(parts[1], "-"))
-			}
-			continue
-		}
-
-		// File changes (porcelain v2)
-		if strings.HasPrefix(line, "1 ") || strings.HasPrefix(line, "2 ") {
-			// Changed file
-			parts := strings.Fields(line)
-			if len(parts) >= 9 {
-				xy := parts[1] // XY status
-				path := parts[len(parts)-1]
-
-				change := FileChange{Path: path, Status: xy}
-
-				// Index status (staged)
-				if xy[0] != '.' {
-					status.Staged = append(status.Staged, change)
-					status.IsClean = false
-				}
-				// Worktree status (modified)
-				if xy[1] != '.' {
-					status.Modified = append(status.Modified, change)
-					status.IsClean = false
-				}
-			}
-			continue
-		}
-
-		// Untracked
-		if strings.HasPrefix(line, "? ") {
-			path := strings.TrimPrefix(line, "? ")
-			status.Untracked = append(status.Untracked, FileChange{Path: path, Status: "?"})
-			status.IsClean = false
-			continue
-		}
-
-		// Conflicts
-		if strings.HasPrefix(line, "u ") {
-			status.HasConflicts = true
-			status.IsClean = false
+		if strings.HasPrefix(line, "# branch.") {
+			parseBranchInfo(status, line)
+		} else {
+			parseFileEntry(status, line)
 		}
 	}
 
 	return status
 }
 
+func parseBranchInfo(status *Status, line string) {
+	if strings.HasPrefix(line, "# branch.head ") {
+		status.Branch = strings.TrimPrefix(line, "# branch.head ")
+		return
+	}
+	if strings.HasPrefix(line, "# branch.upstream ") {
+		status.Remote = strings.TrimPrefix(line, "# branch.upstream ")
+		return
+	}
+	if strings.HasPrefix(line, "# branch.ab ") {
+		ab := strings.TrimPrefix(line, "# branch.ab ")
+		parts := strings.Fields(ab)
+		if len(parts) >= 2 {
+			ahead, err := strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
+			if err == nil {
+				status.Ahead = ahead
+			}
+			behind, err := strconv.Atoi(strings.TrimPrefix(parts[1], "-"))
+			if err == nil {
+				status.Behind = behind
+			}
+		}
+	}
+}
+
+func parseFileEntry(status *Status, line string) {
+	// File changes (porcelain v2)
+	if strings.HasPrefix(line, "1 ") || strings.HasPrefix(line, "2 ") {
+		// Changed file
+		parts := strings.Fields(line)
+		if len(parts) >= 9 {
+			xy := parts[1] // XY status
+			path := parts[len(parts)-1]
+
+			change := FileChange{Path: path, Status: xy}
+
+			// Index status (staged)
+			if xy[0] != '.' {
+				status.Staged = append(status.Staged, change)
+				status.IsClean = false
+			}
+			// Worktree status (modified)
+			if xy[1] != '.' {
+				status.Modified = append(status.Modified, change)
+				status.IsClean = false
+			}
+		}
+		return
+	}
+
+	// Untracked
+	if strings.HasPrefix(line, "? ") {
+		path := strings.TrimPrefix(line, "? ")
+		status.Untracked = append(status.Untracked, FileChange{Path: path, Status: "?"})
+		status.IsClean = false
+		return
+	}
+
+	// Conflicts
+	if strings.HasPrefix(line, "u ") {
+		status.HasConflicts = true
+		status.IsClean = false
+	}
+}
+
 // ParseLog parses git log output
 func ParseLog(output string) []Commit {
-	commits := make([]Commit, 0)
-
 	if output == "" {
-		return commits
+		return []Commit{}
 	}
 
 	lines := strings.Split(output, "\n")
+	commits := make([]Commit, 0, len(lines))
+
 	for _, line := range lines {
 		parts := strings.SplitN(line, "|", 6)
 		if len(parts) == 6 {
@@ -430,9 +444,9 @@ func ParseLog(output string) []Commit {
 
 // ParseBranches parses git branch output
 func ParseBranches(output string) []BranchInfo {
-	branches := make([]BranchInfo, 0)
-
 	lines := strings.Split(output, "\n")
+	branches := make([]BranchInfo, 0, len(lines))
+
 	for _, line := range lines {
 		if line == "" {
 			continue

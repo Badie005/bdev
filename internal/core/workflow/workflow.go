@@ -123,7 +123,7 @@ func (e *Engine) Load(name string) (*Workflow, error) {
 func (e *Engine) Execute(wf *Workflow) *WorkflowResult {
 	result := &WorkflowResult{
 		Workflow:  wf,
-		Steps:     make([]StepResult, 0),
+		Steps:     make([]StepResult, 0, len(wf.Steps)),
 		Success:   true,
 		StartTime: time.Now(),
 	}
@@ -276,7 +276,15 @@ func (e *Engine) expandEnv(s string, env map[string]string) string {
 		result = strings.ReplaceAll(result, "${{ env."+k+" }}", v)
 	}
 
-	return os.ExpandEnv(result)
+	// Protect remaining ${{ patterns from os.ExpandEnv which might misinterpret them
+	result = strings.ReplaceAll(result, "${{", "\u0000{{")
+
+	result = os.ExpandEnv(result)
+
+	// Restore ${{ patterns
+	result = strings.ReplaceAll(result, "\u0000{{", "${{")
+
+	return result
 }
 
 // isWindows checks if running on Windows
@@ -292,12 +300,12 @@ func (e *Engine) Save(wf *Workflow) error {
 	}
 
 	// Ensure directory exists
-	if err := os.MkdirAll(e.WorkflowDir, 0755); err != nil {
+	if err := os.MkdirAll(e.WorkflowDir, 0700); err != nil {
 		return err
 	}
 
 	path := filepath.Join(e.WorkflowDir, wf.Name+".yaml")
-	return os.WriteFile(path, data, 0644)
+	return os.WriteFile(path, data, 0600)
 }
 
 // Delete removes a workflow
