@@ -94,39 +94,21 @@ type GoMod struct {
 
 // Scan scans a directory for projects
 func Scan(rootDir string) ([]Project, error) {
-	projects := make([]Project, 0)
-
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
 		return nil, err
 	}
 
+	// Preallocate with a conservative estimate (e.g., all entries are projects)
+	projects := make([]Project, 0, len(entries))
+
 	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-
-		// Skip hidden directories
-		if strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-
-		// Skip common non-project directories
-		skip := []string{"node_modules", "vendor", "__pycache__", ".git", "build", "dist"}
-		shouldSkip := false
-		for _, s := range skip {
-			if entry.Name() == s {
-				shouldSkip = true
-				break
-			}
-		}
-		if shouldSkip {
+		if !entry.IsDir() || shouldSkipDir(entry.Name()) {
 			continue
 		}
 
 		projectPath := filepath.Join(rootDir, entry.Name())
-		project := Analyze(projectPath)
-		if project != nil {
+		if project := Analyze(projectPath); project != nil {
 			projects = append(projects, *project)
 		}
 	}
@@ -137,6 +119,22 @@ func Scan(rootDir string) ([]Project, error) {
 	})
 
 	return projects, nil
+}
+
+func shouldSkipDir(name string) bool {
+	// Skip hidden directories
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+
+	// Skip common non-project directories
+	skip := []string{"node_modules", "vendor", "__pycache__", "build", "dist"}
+	for _, s := range skip {
+		if name == s {
+			return true
+		}
+	}
+	return false
 }
 
 // Analyze analyzes a directory and returns project info
@@ -169,8 +167,24 @@ func Analyze(path string) *Project {
 
 	return project
 }
+
+// Detect determines the project type
 func Detect(path string) ProjectType {
 	// 1. PRIMARY: Check for specific config files
+	if ptype := detectByConfigFile(path); ptype != TypeUnknown {
+		return ptype
+	}
+
+	// 2. SECONDARY: Check package.json for React/Node
+	if pkg := ReadPackageJSON(path); pkg != nil {
+		return DetectFromPackageJSON(pkg)
+	}
+
+	// 3. TERTIARY: Extension Heuristics (Deep Scan)
+	return ExtensionHeuristic(path)
+}
+
+func detectByConfigFile(path string) ProjectType {
 	checks := []struct {
 		file    string
 		ptype   ProjectType
@@ -185,17 +199,17 @@ func Detect(path string) ProjectType {
 		{"astro.config.mjs", TypeAstro, nil},
 		{"vue.config.js", TypeVue, nil},
 		{"angular.json", TypeAngular, nil},
-		{"bun.lockb", TypeNode, nil}, // Bun project, usually JS/TS
+		{"bun.lockb", TypeNode, nil},
 		{"go.mod", TypeGo, nil},
 		{"Cargo.toml", TypeRust, nil},
-		{"composer.json", TypePHP, detectComposer}, // Generic PHP or Laravel
+		{"composer.json", TypePHP, detectComposer},
 		{"pyproject.toml", TypePython, nil},
 		{"requirements.txt", TypePython, nil},
 		{"manage.py", TypeDjango, nil},
 		{"pom.xml", TypeJava, nil},
 		{"build.gradle", TypeJava, nil},
 		{"CMakeLists.txt", TypeCpp, nil},
-		{"Makefile", TypeCpp, nil}, // Heuristic, usually C/C++ or Go
+		{"Makefile", TypeCpp, nil},
 		{"index.html", TypeStatic, nil},
 	}
 
@@ -208,14 +222,7 @@ func Detect(path string) ProjectType {
 			return check.ptype
 		}
 	}
-
-	// 2. SECONDARY: Check package.json for React/Node
-	if pkg := ReadPackageJSON(path); pkg != nil {
-		return DetectFromPackageJSON(pkg)
-	}
-
-	// 3. TERTIARY: Extension Heuristics (Deep Scan)
-	return ExtensionHeuristic(path)
+	return TypeUnknown
 }
 
 // ExtensionHeuristic scans for dominant file extensions

@@ -284,6 +284,8 @@ func architectCmd() *cobra.Command {
 // HELPERS
 // ============================================================
 
+const MaxFileSize = 1024 * 1024 // 1MB
+
 func runAgentOnFile(agent Agent, filePath string) error {
 	c := getClient()
 
@@ -291,44 +293,19 @@ func runAgentOnFile(agent Agent, filePath string) error {
 		return fmt.Errorf("Ollama is not running. Start it with: ollama serve")
 	}
 
-	// Read file
-	content, err := os.ReadFile(filePath)
+	content, err := readFileSafe(filePath)
 	if err != nil {
-		return fmt.Errorf("failed to read file: %w", err)
+		return err
 	}
 
-	// Get absolute path
-	absPath, err := filepath.Abs(filePath)
-	if err != nil {
-		absPath = filePath
-	}
-
-	// Get file extension for language hint
+	// Prepare prompt context
+	projectContext := detectProjectContext(filePath)
 	ext := filepath.Ext(filePath)
 	lang := getLanguageFromExt(ext)
 
-	// Detect Project Context
-	var projectContext string
-	if rootDir := findProjectRoot(filepath.Dir(absPath)); rootDir != "" {
-		if proj := projects.Analyze(rootDir); proj != nil {
-			info := []string{
-				fmt.Sprintf("Project Type: %s", proj.Type),
-			}
-			if proj.Framework != "" {
-				info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
-			}
-			if proj.HasGit {
-				info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
-			}
-			projectContext = "\n\nCONTEXT:\n" + strings.Join(info, "\n")
-		}
-	}
-
-	// Build prompt
 	prompt := fmt.Sprintf("File: %s\nLanguage: %s%s\n\n```%s\n%s\n```",
 		filePath, lang, projectContext, lang, string(content))
 
-	// Prepare messages
 	messages := []engine.Message{
 		{Role: "system", Content: agent.SystemPrompt()},
 		{Role: "user", Content: prompt},
@@ -337,7 +314,55 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	fmt.Println(ui.Bold(fmt.Sprintf("[%s] Analyzing %s...", agent.Name(), filePath)))
 	fmt.Println()
 
-	// Create context with cancellation
+	return streamResponse(c, messages)
+}
+
+func readFileSafe(filePath string) ([]byte, error) {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat file: %w", err)
+	}
+
+	if info.Size() > MaxFileSize {
+		return nil, fmt.Errorf("file too large (max %d bytes)", MaxFileSize)
+	}
+
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read file: %w", err)
+	}
+	return content, nil
+}
+
+func detectProjectContext(filePath string) string {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		absPath = filePath
+	}
+
+	rootDir := findProjectRoot(filepath.Dir(absPath))
+	if rootDir == "" {
+		return ""
+	}
+
+	proj := projects.Analyze(rootDir)
+	if proj == nil {
+		return ""
+	}
+
+	info := []string{
+		fmt.Sprintf("Project Type: %s", proj.Type),
+	}
+	if proj.Framework != "" {
+		info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
+	}
+	if proj.HasGit {
+		info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
+	}
+	return "\n\nCONTEXT:\n" + strings.Join(info, "\n")
+}
+
+func streamResponse(c *engine.Client, messages []engine.Message) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -349,7 +374,6 @@ func runAgentOnFile(agent Agent, filePath string) error {
 		cancel()
 	}()
 
-	// Stream response
 	output, errChan := c.Chat(ctx, messages)
 
 	for chunk := range output {
