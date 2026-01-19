@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"sync"
+
 	"github.com/fatih/color"
 )
 
@@ -32,8 +34,26 @@ type Theme struct {
 	Info    func(a ...interface{}) string
 }
 
-// Global Theme Instance
-var CurrentTheme = AnthropicTheme()
+var (
+	// currentTheme holds the active theme instance
+	currentTheme = AnthropicTheme()
+	// themeMu protects currentTheme access
+	themeMu sync.RWMutex
+)
+
+// CurrentTheme returns the currently active theme in a thread-safe manner.
+func CurrentTheme() *Theme {
+	themeMu.RLock()
+	defer themeMu.RUnlock()
+	return currentTheme
+}
+
+// SetTheme sets the active theme in a thread-safe manner.
+func SetTheme(t *Theme) {
+	themeMu.Lock()
+	defer themeMu.Unlock()
+	currentTheme = t
+}
 
 // AnthropicTheme returns the Anthropic Rust/Warm palette
 // Rust #E07B39 approximated to HiYellow (closest ANSI match for orange)
@@ -65,20 +85,38 @@ func AnthropicTheme() *Theme {
 // LEGACY PROXIES (Backward Compatibility)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-func Primary(a ...interface{}) string   { return CurrentTheme.Rust(a...) }
-func Secondary(a ...interface{}) string { return CurrentTheme.Slate(a...) }
-func Success(a ...interface{}) string   { return CurrentTheme.Success(a...) }
-func Warning(a ...interface{}) string   { return CurrentTheme.Warning(a...) }
-func Error(a ...interface{}) string     { return CurrentTheme.Error(a...) }
-func Muted(a ...interface{}) string     { return CurrentTheme.Slate(a...) }
-func Info(a ...interface{}) string      { return CurrentTheme.Info(a...) }
-func Cyan(a ...interface{}) string      { return CurrentTheme.Rust(a...) }
-func Bold(a ...interface{}) string      { return CurrentTheme.Snow(a...) }
+// Primary returns the primary accent color string (Rust).
+func Primary(a ...interface{}) string { return CurrentTheme().Rust(a...) }
+
+// Secondary returns the secondary color string (Slate).
+func Secondary(a ...interface{}) string { return CurrentTheme().Slate(a...) }
+
+// Success returns the success status color string (Green).
+func Success(a ...interface{}) string { return CurrentTheme().Success(a...) }
+
+// Warning returns the warning status color string (Yellow).
+func Warning(a ...interface{}) string { return CurrentTheme().Warning(a...) }
+
+// Error returns the error status color string (Red).
+func Error(a ...interface{}) string { return CurrentTheme().Error(a...) }
+
+// Muted returns the muted text color string (Slate).
+func Muted(a ...interface{}) string { return CurrentTheme().Slate(a...) }
+
+// Info returns the info status color string (Blue).
+func Info(a ...interface{}) string { return CurrentTheme().Info(a...) }
+
+// Cyan returns the cyan-like color string (mapped to Rust in this theme).
+func Cyan(a ...interface{}) string { return CurrentTheme().Rust(a...) }
+
+// Bold returns the bold text color string (Snow).
+func Bold(a ...interface{}) string { return CurrentTheme().Snow(a...) }
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // GLYPH REGISTRY (User Spec v2.0)
 // ═══════════════════════════════════════════════════════════════════════════════
 
+// Glyphs defines the set of icons and symbols used in the UI.
 type Glyphs struct {
 	// Spinners (80ms interval)
 	SpinnerDefault []string

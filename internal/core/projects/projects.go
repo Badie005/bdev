@@ -94,12 +94,12 @@ type GoMod struct {
 
 // Scan scans a directory for projects
 func Scan(rootDir string) ([]Project, error) {
-	projects := make([]Project, 0)
-
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
 		return nil, err
 	}
+
+	projects := make([]Project, 0, len(entries))
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
