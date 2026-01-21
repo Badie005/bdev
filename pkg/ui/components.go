@@ -15,6 +15,7 @@ import (
 // │ 1. PROGRESS BAR (9 Phases per User Spec)                                    │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// ProgressFrame represents a single frame of a progress bar animation.
 type ProgressFrame struct {
 	Bar         string
 	Percentage  int
@@ -67,6 +68,7 @@ const (
 	BoxStyleDouble  BoxStyle = "double"
 )
 
+// Box represents a bordered box component.
 type Box struct {
 	Width   int
 	Title   string
@@ -74,6 +76,7 @@ type Box struct {
 	Style   BoxStyle
 }
 
+// Render renders the box to a string.
 func (b *Box) Render() string {
 	var tl, tr, bl, br, h, v string
 
@@ -130,18 +133,22 @@ var (
 // │ 6. STATUS MESSAGES (User Spec)                                              │
 // └─────────────────────────────────────────────────────────────────────────────┘
 
+// MessageSuccess formats a success message with an icon.
 func MessageSuccess(msg string) string {
 	return fmt.Sprintf("%s  %s", Success(ActiveGlyphs.Check), msg)
 }
 
+// MessageError formats an error message with an icon.
 func MessageError(msg string) string {
 	return fmt.Sprintf("%s  %s", Error(ActiveGlyphs.Cross), msg)
 }
 
+// MessageWarning formats a warning message with an icon.
 func MessageWarning(msg string) string {
 	return fmt.Sprintf("%s  %s", Warning(ActiveGlyphs.Warning), msg)
 }
 
+// MessageInfo formats an info message with an icon.
 func MessageInfo(msg string) string {
 	return fmt.Sprintf("%s  %s", Info(ActiveGlyphs.Info), msg)
 }

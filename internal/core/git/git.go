@@ -327,15 +327,15 @@ func (r *Repository) LastCommit() (*Commit, error) {
 
 // ParseStatus parses git status --porcelain=v2 --branch output
 func ParseStatus(output string) *Status {
+	lines := strings.Split(output, "\n")
+	cap := len(lines)
 	status := &Status{
-		Staged:    make([]FileChange, 0),
-		Modified:  make([]FileChange, 0),
-		Untracked: make([]FileChange, 0),
-		Deleted:   make([]FileChange, 0),
+		Staged:    make([]FileChange, 0, cap),
+		Modified:  make([]FileChange, 0, cap),
+		Untracked: make([]FileChange, 0, cap),
+		Deleted:   make([]FileChange, 0, cap),
 		IsClean:   true,
 	}
-
-	lines := strings.Split(output, "\n")
 	for _, line := range lines {
 		if line == "" {
 			continue
@@ -404,13 +404,12 @@ func ParseStatus(output string) *Status {
 
 // ParseLog parses git log output
 func ParseLog(output string) []Commit {
-	commits := make([]Commit, 0)
-
 	if output == "" {
-		return commits
+		return []Commit{}
 	}
 
 	lines := strings.Split(output, "\n")
+	commits := make([]Commit, 0, len(lines))
 	for _, line := range lines {
 		parts := strings.SplitN(line, "|", 6)
 		if len(parts) == 6 {
@@ -430,9 +429,8 @@ func ParseLog(output string) []Commit {
 
 // ParseBranches parses git branch output
 func ParseBranches(output string) []BranchInfo {
-	branches := make([]BranchInfo, 0)
-
 	lines := strings.Split(output, "\n")
+	branches := make([]BranchInfo, 0, len(lines))
 	for _, line := range lines {
 		if line == "" {
 			continue

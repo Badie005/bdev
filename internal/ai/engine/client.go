@@ -281,7 +281,7 @@ func (c *Client) streamChat(ctx context.Context, req ChatRequest, output chan<- 
 
 	if resp.StatusCode != http.StatusOK {
 		bodyBytes, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("Ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
+		return fmt.Errorf("ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
 	reader := bufio.NewReader(resp.Body)
