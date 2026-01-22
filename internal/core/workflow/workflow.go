@@ -222,51 +222,8 @@ func (e *Engine) executeStep(step Step, env map[string]string) StepResult {
 
 // expandEnv expands environment variables and secrets in a string
 func (e *Engine) expandEnv(s string, env map[string]string) string {
-	result := s
-
-	// 1. Context variables ${{ env.VAR }} or ${{ secrets.KEY }}
-	// Simple replacement for now, regex ideal but simple substitution works for MVP
-
-	// Helper to replace secrets
-	if strings.Contains(result, "secrets.") && e.Vault != nil && e.Vault.IsUnlocked() {
-		// This is a naive implementation. For robustness, regex should be used to find all ${{ secrets.KEY }}
-		// But let's try to find keys that are likely requested.
-		// Actually, we can't iterate secrets if we don't know keys.
-		// Valid Workflow syntax: ${{ secrets.MY_KEY }}
-		// We can scan the string for this pattern.
-
-		start := 0
-		for {
-			idx := strings.Index(result[start:], "${{ secrets.")
-			if idx == -1 {
-				break
-			}
-			idx += start
-			end := strings.Index(result[idx:], " }}")
-			if end == -1 {
-				break
-			}
-			end += idx
-
-			// Extract key: ${{ secrets.KEY }} -> KEY
-			keyRaw := result[idx+len("${{ secrets.") : end]
-			key := strings.TrimSpace(keyRaw)
-
-			secretVal, err := e.Vault.Get(key)
-			if err == nil {
-				// Replace substring
-				result = result[:idx] + secretVal + result[end+3:]
-				// Adjust start to avoid infinite loop if replacement contains pattern (unlikely for secrets)
-				// But we should restart search or move past? moving past is safer.
-				start = idx + len(secretVal)
-			} else {
-				// Warn? For now keep placeholder or empty?
-				// Common behavior matches empty string if missing?
-				// Let's leave it to show error or just skip.
-				start = end + 3
-			}
-		}
-	}
+	// 1. Secrets
+	result := e.expandSecrets(s)
 
 	// 2. Standard Env vars
 	for k, v := range env {
@@ -276,7 +233,57 @@ func (e *Engine) expandEnv(s string, env map[string]string) string {
 		result = strings.ReplaceAll(result, "${{ env."+k+" }}", v)
 	}
 
-	return os.ExpandEnv(result)
+	// Mask GitHub Actions syntax to prevent os.ExpandEnv from trying to expand it
+	result = strings.ReplaceAll(result, "${{", "\u0000{{")
+
+	result = os.ExpandEnv(result)
+
+	// Unmask
+	result = strings.ReplaceAll(result, "\u0000{{", "${{")
+
+	return result
+}
+
+// expandSecrets expands secrets in a string
+func (e *Engine) expandSecrets(s string) string {
+	result := s
+
+	if !strings.Contains(result, "secrets.") || e.Vault == nil || !e.Vault.IsUnlocked() {
+		return result
+	}
+
+	start := 0
+	for {
+		idx := strings.Index(result[start:], "${{ secrets.")
+		if idx == -1 {
+			break
+		}
+		idx += start
+		end := strings.Index(result[idx:], " }}")
+		if end == -1 {
+			break
+		}
+		end += idx
+
+		// Extract key: ${{ secrets.KEY }} -> KEY
+		keyRaw := result[idx+len("${{ secrets.") : end]
+		key := strings.TrimSpace(keyRaw)
+
+		secretVal, err := e.Vault.Get(key)
+		if err == nil {
+			// Replace substring
+			result = result[:idx] + secretVal + result[end+3:]
+			// Adjust start to avoid infinite loop if replacement contains pattern (unlikely for secrets)
+			// But we should restart search or move past? moving past is safer.
+			start = idx + len(secretVal)
+		} else {
+			// Warn? For now keep placeholder or empty?
+			// Common behavior matches empty string if missing?
+			// Let's leave it to show error or just skip.
+			start = end + 3
+		}
+	}
+	return result
 }
 
 // isWindows checks if running on Windows
@@ -292,12 +299,12 @@ func (e *Engine) Save(wf *Workflow) error {
 	}
 
 	// Ensure directory exists
-	if err := os.MkdirAll(e.WorkflowDir, 0755); err != nil {
+	if err := os.MkdirAll(e.WorkflowDir, 0700); err != nil {
 		return err
 	}
 
 	path := filepath.Join(e.WorkflowDir, wf.Name+".yaml")
-	return os.WriteFile(path, data, 0644)
+	return os.WriteFile(path, data, 0600)
 }
 
 // Delete removes a workflow

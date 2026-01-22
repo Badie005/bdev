@@ -1,13 +1,14 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
+
+	"github.com/badie/bdev/internal/core/git"
 )
 
 // Session represents the current CLI session state
@@ -70,15 +71,21 @@ func (s *Session) GitBranch() string {
 		}
 	}
 
-	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = s.CurrentDir
-	out, err := cmd.Output()
+	repo, err := git.Open(s.CurrentDir)
 	if err != nil {
 		s.Metadata["git_branch"] = ""
 		return ""
 	}
 
-	branch := strings.TrimSpace(string(out))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	branch, err := repo.CurrentBranch(ctx)
+	if err != nil {
+		s.Metadata["git_branch"] = ""
+		return ""
+	}
+
 	s.Metadata["git_branch"] = branch
 	s.Metadata["git_branch_ts"] = time.Now().Format(time.RFC3339)
 	return branch
@@ -86,9 +93,7 @@ func (s *Session) GitBranch() string {
 
 // IsGitRepo checks if current directory is a git repository
 func (s *Session) IsGitRepo() bool {
-	cmd := exec.Command("git", "rev-parse", "--git-dir")
-	cmd.Dir = s.CurrentDir
-	return cmd.Run() == nil
+	return git.IsRepo(s.CurrentDir)
 }
 
 // IncrementCommandCount increments the command counter

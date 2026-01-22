@@ -280,8 +280,11 @@ func (c *Client) streamChat(ctx context.Context, req ChatRequest, output chan<- 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("Ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("ollama error (%d): failed to read error body", resp.StatusCode)
+		}
+		return fmt.Errorf("ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
 	reader := bufio.NewReader(resp.Body)
@@ -366,6 +369,14 @@ func (c *Client) streamGenerate(ctx context.Context, req GenerateRequest, output
 		return fmt.Errorf("failed to connect to Ollama: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("ollama error (%d): failed to read error body", resp.StatusCode)
+		}
+		return fmt.Errorf("ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
+	}
 
 	reader := bufio.NewReader(resp.Body)
 	for {
