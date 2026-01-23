@@ -45,7 +45,7 @@ func statusCmd() *cobra.Command {
 				return err
 			}
 
-			status, err := repo.Status()
+			status, err := repo.Status(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -120,7 +120,7 @@ func commitCmd() *cobra.Command {
 			}
 
 			message := args[0]
-			if err := repo.Commit(message, all); err != nil {
+			if err := repo.Commit(cmd.Context(), message, all); err != nil {
 				return err
 			}
 
@@ -150,7 +150,7 @@ func pushCmd() *cobra.Command {
 			}
 
 			fmt.Println(ui.Primary("Pushing..."))
-			if err := repo.Push(force); err != nil {
+			if err := repo.Push(cmd.Context(), force); err != nil {
 				return err
 			}
 
@@ -178,7 +178,7 @@ func pullCmd() *cobra.Command {
 			}
 
 			fmt.Println(ui.Primary("Pulling..."))
-			if err := repo.Pull(); err != nil {
+			if err := repo.Pull(cmd.Context()); err != nil {
 				return err
 			}
 
@@ -206,7 +206,7 @@ func logCmd() *cobra.Command {
 			}
 
 			if graph {
-				output, err := repo.LogGraph(count)
+				output, err := repo.LogGraph(cmd.Context(), count)
 				if err != nil {
 					return err
 				}
@@ -214,7 +214,7 @@ func logCmd() *cobra.Command {
 				return nil
 			}
 
-			commits, err := repo.Log(count)
+			commits, err := repo.Log(cmd.Context(), count)
 			if err != nil {
 				return err
 			}
@@ -254,7 +254,7 @@ func branchCmd() *cobra.Command {
 
 			// No args = list branches
 			if len(args) == 0 {
-				branches, err := repo.ListBranches()
+				branches, err := repo.ListBranches(cmd.Context())
 				if err != nil {
 					return err
 				}
@@ -277,7 +277,7 @@ func branchCmd() *cobra.Command {
 
 			// Delete branch
 			if delete {
-				if err := repo.DeleteBranch(name, force); err != nil {
+				if err := repo.DeleteBranch(cmd.Context(), name, force); err != nil {
 					return err
 				}
 				fmt.Println(ui.Success("Branch deleted: ") + name)
@@ -285,9 +285,9 @@ func branchCmd() *cobra.Command {
 			}
 
 			// Switch or create
-			if err := repo.SwitchBranch(name); err != nil {
+			if err := repo.SwitchBranch(cmd.Context(), name); err != nil {
 				// Try creating new branch
-				if err := repo.CreateAndSwitch(name); err != nil {
+				if err := repo.CreateAndSwitch(cmd.Context(), name); err != nil {
 					return err
 				}
 				fmt.Println(ui.Success("Created and switched to: ") + name)
@@ -325,19 +325,19 @@ func stashCmd() *cobra.Command {
 
 			switch action {
 			case "push":
-				if err := repo.Stash(""); err != nil {
+				if err := repo.Stash(cmd.Context(), ""); err != nil {
 					return err
 				}
 				fmt.Println(ui.Success("Changes stashed"))
 
 			case "pop":
-				if err := repo.StashPop(); err != nil {
+				if err := repo.StashPop(cmd.Context()); err != nil {
 					return err
 				}
 				fmt.Println(ui.Success("Stash popped"))
 
 			case "list":
-				stashes, err := repo.StashList()
+				stashes, err := repo.StashList(cmd.Context())
 				if err != nil {
 					return err
 				}
@@ -350,7 +350,7 @@ func stashCmd() *cobra.Command {
 				}
 
 			case "drop":
-				if err := repo.StashDrop(0); err != nil {
+				if err := repo.StashDrop(cmd.Context(), 0); err != nil {
 					return err
 				}
 				fmt.Println(ui.Success("Stash dropped"))
@@ -385,9 +385,9 @@ func diffCmd() *cobra.Command {
 
 			var output string
 			if stat {
-				output, err = repo.DiffStat(staged)
+				output, err = repo.DiffStat(cmd.Context(), staged)
 			} else {
-				output, err = repo.Diff(staged)
+				output, err = repo.Diff(cmd.Context(), staged)
 			}
 
 			if err != nil {
@@ -423,7 +423,7 @@ func addCmd() *cobra.Command {
 				return err
 			}
 
-			if err := repo.Add(args...); err != nil {
+			if err := repo.Add(cmd.Context(), args...); err != nil {
 				return err
 			}
 
@@ -462,7 +462,7 @@ func resetCmd() *cobra.Command {
 				fmt.Println(ui.Warning("Hard reset will discard all changes!"))
 			}
 
-			if err := repo.Reset(hard, ref); err != nil {
+			if err := repo.Reset(cmd.Context(), hard, ref); err != nil {
 				return err
 			}
 

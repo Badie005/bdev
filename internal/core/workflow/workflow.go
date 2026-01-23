@@ -292,12 +292,13 @@ func (e *Engine) Save(wf *Workflow) error {
 	}
 
 	// Ensure directory exists
-	if err := os.MkdirAll(e.WorkflowDir, 0755); err != nil {
+	if err := os.MkdirAll(e.WorkflowDir, 0o755); err != nil {
 		return err
 	}
 
 	path := filepath.Join(e.WorkflowDir, wf.Name+".yaml")
-	return os.WriteFile(path, data, 0644)
+	// Use 0600 for security
+	return os.WriteFile(path, data, 0o600)
 }
 
 // Delete removes a workflow
