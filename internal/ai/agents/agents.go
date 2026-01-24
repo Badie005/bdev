@@ -30,8 +30,13 @@ type BaseAgent struct {
 	prompt      string
 }
 
-func (a *BaseAgent) Name() string         { return a.name }
-func (a *BaseAgent) Description() string  { return a.description }
+// Name returns the agent's name
+func (a *BaseAgent) Name() string { return a.name }
+
+// Description returns the agent's description
+func (a *BaseAgent) Description() string { return a.description }
+
+// SystemPrompt returns the agent's system prompt
 func (a *BaseAgent) SystemPrompt() string { return a.prompt }
 
 // ============================================================
@@ -288,47 +293,22 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	c := getClient()
 
 	if !c.IsAvailable() {
-		return fmt.Errorf("Ollama is not running. Start it with: ollama serve")
+		return fmt.Errorf("ollama is not running. Start it with: ollama serve")
 	}
 
-	// Read file
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return fmt.Errorf("failed to read file: %w", err)
 	}
 
-	// Get absolute path
-	absPath, err := filepath.Abs(filePath)
-	if err != nil {
-		absPath = filePath
-	}
-
-	// Get file extension for language hint
 	ext := filepath.Ext(filePath)
 	lang := getLanguageFromExt(ext)
 
-	// Detect Project Context
-	var projectContext string
-	if rootDir := findProjectRoot(filepath.Dir(absPath)); rootDir != "" {
-		if proj := projects.Analyze(rootDir); proj != nil {
-			info := []string{
-				fmt.Sprintf("Project Type: %s", proj.Type),
-			}
-			if proj.Framework != "" {
-				info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
-			}
-			if proj.HasGit {
-				info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
-			}
-			projectContext = "\n\nCONTEXT:\n" + strings.Join(info, "\n")
-		}
-	}
+	projectContext := detectProjectContext(filePath)
 
-	// Build prompt
 	prompt := fmt.Sprintf("File: %s\nLanguage: %s%s\n\n```%s\n%s\n```",
 		filePath, lang, projectContext, lang, string(content))
 
-	// Prepare messages
 	messages := []engine.Message{
 		{Role: "system", Content: agent.SystemPrompt()},
 		{Role: "user", Content: prompt},
@@ -349,7 +329,34 @@ func runAgentOnFile(agent Agent, filePath string) error {
 		cancel()
 	}()
 
-	// Stream response
+	return streamResponse(ctx, c, messages)
+}
+
+func detectProjectContext(filePath string) string {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		absPath = filePath
+	}
+
+	var projectContext string
+	if rootDir := findProjectRoot(filepath.Dir(absPath)); rootDir != "" {
+		if proj := projects.Analyze(rootDir); proj != nil {
+			info := []string{
+				fmt.Sprintf("Project Type: %s", proj.Type),
+			}
+			if proj.Framework != "" {
+				info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
+			}
+			if proj.HasGit {
+				info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
+			}
+			projectContext = "\n\nCONTEXT:\n" + strings.Join(info, "\n")
+		}
+	}
+	return projectContext
+}
+
+func streamResponse(ctx context.Context, c *engine.Client, messages []engine.Message) error {
 	output, errChan := c.Chat(ctx, messages)
 
 	for chunk := range output {

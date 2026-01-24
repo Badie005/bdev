@@ -2,6 +2,7 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -86,8 +87,8 @@ func IsRepo(path string) bool {
 }
 
 // run executes a git command and returns output
-func (r *Repository) run(args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+func (r *Repository) run(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = r.Path
 
 	var stdout, stderr bytes.Buffer
@@ -107,8 +108,8 @@ func (r *Repository) run(args ...string) (string, error) {
 }
 
 // Status returns parsed git status
-func (r *Repository) Status() (*Status, error) {
-	output, err := r.run("status", "--porcelain=v2", "--branch")
+func (r *Repository) Status(ctx context.Context) (*Status, error) {
+	output, err := r.run(ctx, "status", "--porcelain=v2", "--branch")
 	if err != nil {
 		return nil, err
 	}
@@ -117,12 +118,12 @@ func (r *Repository) Status() (*Status, error) {
 }
 
 // CurrentBranch returns the current branch name
-func (r *Repository) CurrentBranch() string {
+func (r *Repository) CurrentBranch(ctx context.Context) string {
 	if r.branch != "" {
 		return r.branch
 	}
 
-	branch, err := r.run("rev-parse", "--abbrev-ref", "HEAD")
+	branch, err := r.run(ctx, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		return ""
 	}
@@ -132,7 +133,7 @@ func (r *Repository) CurrentBranch() string {
 }
 
 // Commit creates a new commit
-func (r *Repository) Commit(message string, all bool) error {
+func (r *Repository) Commit(ctx context.Context, message string, all bool) error {
 	var args []string
 	if all {
 		args = []string{"commit", "-a", "-m", message}
@@ -140,46 +141,46 @@ func (r *Repository) Commit(message string, all bool) error {
 		args = []string{"commit", "-m", message}
 	}
 
-	_, err := r.run(args...)
+	_, err := r.run(ctx, args...)
 	return err
 }
 
 // Add stages files
-func (r *Repository) Add(files ...string) error {
+func (r *Repository) Add(ctx context.Context, files ...string) error {
 	if len(files) == 0 {
 		files = []string{"."}
 	}
 	args := append([]string{"add"}, files...)
-	_, err := r.run(args...)
+	_, err := r.run(ctx, args...)
 	return err
 }
 
 // Push pushes to remote
-func (r *Repository) Push(force bool) error {
+func (r *Repository) Push(ctx context.Context, force bool) error {
 	args := []string{"push"}
 	if force {
 		args = append(args, "--force-with-lease")
 	}
-	_, err := r.run(args...)
+	_, err := r.run(ctx, args...)
 	return err
 }
 
 // Pull pulls from remote
-func (r *Repository) Pull() error {
-	_, err := r.run("pull", "--ff-only")
+func (r *Repository) Pull(ctx context.Context) error {
+	_, err := r.run(ctx, "pull", "--ff-only")
 	return err
 }
 
 // Fetch fetches from remote
-func (r *Repository) Fetch() error {
-	_, err := r.run("fetch", "--all", "--prune")
+func (r *Repository) Fetch(ctx context.Context) error {
+	_, err := r.run(ctx, "fetch", "--all", "--prune")
 	return err
 }
 
 // Log returns commit history
-func (r *Repository) Log(count int) ([]Commit, error) {
+func (r *Repository) Log(ctx context.Context, count int) ([]Commit, error) {
 	format := "--format=%H|%h|%an|%ae|%ar|%s"
-	output, err := r.run("log", fmt.Sprintf("-%d", count), format, "--no-merges")
+	output, err := r.run(ctx, "log", fmt.Sprintf("-%d", count), format, "--no-merges")
 	if err != nil {
 		return nil, err
 	}
@@ -188,13 +189,13 @@ func (r *Repository) Log(count int) ([]Commit, error) {
 }
 
 // LogGraph returns commit history with graph
-func (r *Repository) LogGraph(count int) (string, error) {
-	return r.run("log", fmt.Sprintf("-%d", count), "--oneline", "--graph", "--decorate", "--all")
+func (r *Repository) LogGraph(ctx context.Context, count int) (string, error) {
+	return r.run(ctx, "log", fmt.Sprintf("-%d", count), "--oneline", "--graph", "--decorate", "--all")
 }
 
 // ListBranches returns all branches
-func (r *Repository) ListBranches() ([]BranchInfo, error) {
-	output, err := r.run("branch", "-a", "-v")
+func (r *Repository) ListBranches(ctx context.Context) ([]BranchInfo, error) {
+	output, err := r.run(ctx, "branch", "-a", "-v")
 	if err != nil {
 		return nil, err
 	}
@@ -203,52 +204,52 @@ func (r *Repository) ListBranches() ([]BranchInfo, error) {
 }
 
 // CreateBranch creates a new branch
-func (r *Repository) CreateBranch(name string) error {
-	_, err := r.run("branch", name)
+func (r *Repository) CreateBranch(ctx context.Context, name string) error {
+	_, err := r.run(ctx, "branch", name)
 	return err
 }
 
 // SwitchBranch switches to a branch
-func (r *Repository) SwitchBranch(name string) error {
-	_, err := r.run("checkout", name)
+func (r *Repository) SwitchBranch(ctx context.Context, name string) error {
+	_, err := r.run(ctx, "checkout", name)
 	return err
 }
 
 // CreateAndSwitch creates and switches to a new branch
-func (r *Repository) CreateAndSwitch(name string) error {
-	_, err := r.run("checkout", "-b", name)
+func (r *Repository) CreateAndSwitch(ctx context.Context, name string) error {
+	_, err := r.run(ctx, "checkout", "-b", name)
 	return err
 }
 
 // DeleteBranch deletes a branch
-func (r *Repository) DeleteBranch(name string, force bool) error {
+func (r *Repository) DeleteBranch(ctx context.Context, name string, force bool) error {
 	flag := "-d"
 	if force {
 		flag = "-D"
 	}
-	_, err := r.run("branch", flag, name)
+	_, err := r.run(ctx, "branch", flag, name)
 	return err
 }
 
 // Stash stashes current changes
-func (r *Repository) Stash(message string) error {
+func (r *Repository) Stash(ctx context.Context, message string) error {
 	args := []string{"stash", "push"}
 	if message != "" {
 		args = append(args, "-m", message)
 	}
-	_, err := r.run(args...)
+	_, err := r.run(ctx, args...)
 	return err
 }
 
 // StashPop pops the latest stash
-func (r *Repository) StashPop() error {
-	_, err := r.run("stash", "pop")
+func (r *Repository) StashPop(ctx context.Context) error {
+	_, err := r.run(ctx, "stash", "pop")
 	return err
 }
 
 // StashList lists all stashes
-func (r *Repository) StashList() ([]string, error) {
-	output, err := r.run("stash", "list")
+func (r *Repository) StashList(ctx context.Context) ([]string, error) {
+	output, err := r.run(ctx, "stash", "list")
 	if err != nil {
 		return nil, err
 	}
@@ -261,31 +262,31 @@ func (r *Repository) StashList() ([]string, error) {
 }
 
 // StashDrop drops a stash
-func (r *Repository) StashDrop(index int) error {
-	_, err := r.run("stash", "drop", fmt.Sprintf("stash@{%d}", index))
+func (r *Repository) StashDrop(ctx context.Context, index int) error {
+	_, err := r.run(ctx, "stash", "drop", fmt.Sprintf("stash@{%d}", index))
 	return err
 }
 
 // Diff returns diff output
-func (r *Repository) Diff(staged bool) (string, error) {
+func (r *Repository) Diff(ctx context.Context, staged bool) (string, error) {
 	args := []string{"diff", "--color=always"}
 	if staged {
 		args = append(args, "--staged")
 	}
-	return r.run(args...)
+	return r.run(ctx, args...)
 }
 
 // DiffStat returns diff statistics
-func (r *Repository) DiffStat(staged bool) (string, error) {
+func (r *Repository) DiffStat(ctx context.Context, staged bool) (string, error) {
 	args := []string{"diff", "--stat"}
 	if staged {
 		args = append(args, "--staged")
 	}
-	return r.run(args...)
+	return r.run(ctx, args...)
 }
 
 // Reset resets changes
-func (r *Repository) Reset(hard bool, ref string) error {
+func (r *Repository) Reset(ctx context.Context, hard bool, ref string) error {
 	args := []string{"reset"}
 	if hard {
 		args = append(args, "--hard")
@@ -293,25 +294,28 @@ func (r *Repository) Reset(hard bool, ref string) error {
 	if ref != "" {
 		args = append(args, ref)
 	}
-	_, err := r.run(args...)
+	_, err := r.run(ctx, args...)
 	return err
 }
 
 // ResetFile unstages a file
-func (r *Repository) ResetFile(file string) error {
-	_, err := r.run("reset", "HEAD", "--", file)
+func (r *Repository) ResetFile(ctx context.Context, file string) error {
+	_, err := r.run(ctx, "reset", "HEAD", "--", file)
 	return err
 }
 
 // Remote returns the remote URL
-func (r *Repository) Remote() string {
-	url, _ := r.run("remote", "get-url", "origin")
-	return url
+func (r *Repository) Remote(ctx context.Context) (string, error) {
+	url, err := r.run(ctx, "remote", "get-url", "origin")
+	if err != nil {
+		return "", err
+	}
+	return url, nil
 }
 
 // LastCommit returns the last commit info
-func (r *Repository) LastCommit() (*Commit, error) {
-	commits, err := r.Log(1)
+func (r *Repository) LastCommit(ctx context.Context) (*Commit, error) {
+	commits, err := r.Log(ctx, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -327,90 +331,87 @@ func (r *Repository) LastCommit() (*Commit, error) {
 
 // ParseStatus parses git status --porcelain=v2 --branch output
 func ParseStatus(output string) *Status {
+	lines := strings.Split(output, "\n")
 	status := &Status{
-		Staged:    make([]FileChange, 0),
-		Modified:  make([]FileChange, 0),
-		Untracked: make([]FileChange, 0),
-		Deleted:   make([]FileChange, 0),
+		Staged:    make([]FileChange, 0, len(lines)),
+		Modified:  make([]FileChange, 0, len(lines)),
+		Untracked: make([]FileChange, 0, len(lines)),
+		Deleted:   make([]FileChange, 0, len(lines)),
 		IsClean:   true,
 	}
 
-	lines := strings.Split(output, "\n")
 	for _, line := range lines {
 		if line == "" {
 			continue
 		}
 
-		// Branch info
-		if strings.HasPrefix(line, "# branch.head ") {
-			status.Branch = strings.TrimPrefix(line, "# branch.head ")
-			continue
-		}
-		if strings.HasPrefix(line, "# branch.upstream ") {
-			status.Remote = strings.TrimPrefix(line, "# branch.upstream ")
-			continue
-		}
-		if strings.HasPrefix(line, "# branch.ab ") {
-			ab := strings.TrimPrefix(line, "# branch.ab ")
-			parts := strings.Fields(ab)
-			if len(parts) >= 2 {
-				status.Ahead, _ = strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
-				status.Behind, _ = strconv.Atoi(strings.TrimPrefix(parts[1], "-"))
-			}
-			continue
-		}
-
-		// File changes (porcelain v2)
-		if strings.HasPrefix(line, "1 ") || strings.HasPrefix(line, "2 ") {
-			// Changed file
-			parts := strings.Fields(line)
-			if len(parts) >= 9 {
-				xy := parts[1] // XY status
-				path := parts[len(parts)-1]
-
-				change := FileChange{Path: path, Status: xy}
-
-				// Index status (staged)
-				if xy[0] != '.' {
-					status.Staged = append(status.Staged, change)
-					status.IsClean = false
-				}
-				// Worktree status (modified)
-				if xy[1] != '.' {
-					status.Modified = append(status.Modified, change)
-					status.IsClean = false
-				}
-			}
-			continue
-		}
-
-		// Untracked
-		if strings.HasPrefix(line, "? ") {
-			path := strings.TrimPrefix(line, "? ")
-			status.Untracked = append(status.Untracked, FileChange{Path: path, Status: "?"})
-			status.IsClean = false
-			continue
-		}
-
-		// Conflicts
-		if strings.HasPrefix(line, "u ") {
-			status.HasConflicts = true
-			status.IsClean = false
+		if strings.HasPrefix(line, "# ") {
+			parseBranchHeader(line, status)
+		} else {
+			parseFileEntry(line, status)
 		}
 	}
 
 	return status
 }
 
+func parseBranchHeader(line string, status *Status) {
+	if strings.HasPrefix(line, "# branch.head ") {
+		status.Branch = strings.TrimPrefix(line, "# branch.head ")
+	} else if strings.HasPrefix(line, "# branch.upstream ") {
+		status.Remote = strings.TrimPrefix(line, "# branch.upstream ")
+	} else if strings.HasPrefix(line, "# branch.ab ") {
+		ab := strings.TrimPrefix(line, "# branch.ab ")
+		parts := strings.Fields(ab)
+		if len(parts) >= 2 {
+			status.Ahead, _ = strconv.Atoi(strings.TrimPrefix(parts[0], "+"))
+			status.Behind, _ = strconv.Atoi(strings.TrimPrefix(parts[1], "-"))
+		}
+	}
+}
+
+func parseFileEntry(line string, status *Status) {
+	// File changes (porcelain v2)
+	if strings.HasPrefix(line, "1 ") || strings.HasPrefix(line, "2 ") {
+		parts := strings.Fields(line)
+		if len(parts) >= 9 {
+			xy := parts[1] // XY status
+			path := parts[len(parts)-1]
+
+			change := FileChange{Path: path, Status: xy}
+
+			// Index status (staged)
+			if xy[0] != '.' {
+				status.Staged = append(status.Staged, change)
+				status.IsClean = false
+			}
+			// Worktree status (modified)
+			if xy[1] != '.' {
+				status.Modified = append(status.Modified, change)
+				status.IsClean = false
+			}
+		}
+	} else if strings.HasPrefix(line, "? ") {
+		// Untracked
+		path := strings.TrimPrefix(line, "? ")
+		status.Untracked = append(status.Untracked, FileChange{Path: path, Status: "?"})
+		status.IsClean = false
+	} else if strings.HasPrefix(line, "u ") {
+		// Conflicts
+		status.HasConflicts = true
+		status.IsClean = false
+	}
+}
+
 // ParseLog parses git log output
 func ParseLog(output string) []Commit {
-	commits := make([]Commit, 0)
-
 	if output == "" {
-		return commits
+		return []Commit{}
 	}
 
 	lines := strings.Split(output, "\n")
+	commits := make([]Commit, 0, len(lines))
+
 	for _, line := range lines {
 		parts := strings.SplitN(line, "|", 6)
 		if len(parts) == 6 {
@@ -430,9 +431,9 @@ func ParseLog(output string) []Commit {
 
 // ParseBranches parses git branch output
 func ParseBranches(output string) []BranchInfo {
-	branches := make([]BranchInfo, 0)
-
 	lines := strings.Split(output, "\n")
+	branches := make([]BranchInfo, 0, len(lines))
+
 	for _, line := range lines {
 		if line == "" {
 			continue

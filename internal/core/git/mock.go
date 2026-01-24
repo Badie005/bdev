@@ -1,5 +1,7 @@
 package git
 
+import "context"
+
 // MockRepository is a test mock implementation of the Repo interface
 type MockRepository struct {
 	// Configurable return values
@@ -10,7 +12,7 @@ type MockRepository struct {
 	ListBranchesFunc    func() ([]BranchInfo, error)
 	DiffFunc            func(staged bool) (string, error)
 	DiffStatFunc        func(staged bool) (string, error)
-	RemoteFunc          func() string
+	RemoteFunc          func() (string, error)
 	LastCommitFunc      func() (*Commit, error)
 	AddFunc             func(files ...string) error
 	CommitFunc          func(message string, all bool) error
@@ -35,7 +37,7 @@ type MockRepository struct {
 // Ensure MockRepository implements Repo interface
 var _ Repo = (*MockRepository)(nil)
 
-func (m *MockRepository) Status() (*Status, error) {
+func (m *MockRepository) Status(ctx context.Context) (*Status, error) {
 	m.Calls = append(m.Calls, "Status")
 	if m.StatusFunc != nil {
 		return m.StatusFunc()
@@ -43,7 +45,7 @@ func (m *MockRepository) Status() (*Status, error) {
 	return &Status{IsClean: true, Branch: "main"}, nil
 }
 
-func (m *MockRepository) CurrentBranch() string {
+func (m *MockRepository) CurrentBranch(ctx context.Context) string {
 	m.Calls = append(m.Calls, "CurrentBranch")
 	if m.CurrentBranchFunc != nil {
 		return m.CurrentBranchFunc()
@@ -51,7 +53,7 @@ func (m *MockRepository) CurrentBranch() string {
 	return "main"
 }
 
-func (m *MockRepository) Log(count int) ([]Commit, error) {
+func (m *MockRepository) Log(ctx context.Context, count int) ([]Commit, error) {
 	m.Calls = append(m.Calls, "Log")
 	if m.LogFunc != nil {
 		return m.LogFunc(count)
@@ -59,7 +61,7 @@ func (m *MockRepository) Log(count int) ([]Commit, error) {
 	return []Commit{}, nil
 }
 
-func (m *MockRepository) LogGraph(count int) (string, error) {
+func (m *MockRepository) LogGraph(ctx context.Context, count int) (string, error) {
 	m.Calls = append(m.Calls, "LogGraph")
 	if m.LogGraphFunc != nil {
 		return m.LogGraphFunc(count)
@@ -67,7 +69,7 @@ func (m *MockRepository) LogGraph(count int) (string, error) {
 	return "", nil
 }
 
-func (m *MockRepository) ListBranches() ([]BranchInfo, error) {
+func (m *MockRepository) ListBranches(ctx context.Context) ([]BranchInfo, error) {
 	m.Calls = append(m.Calls, "ListBranches")
 	if m.ListBranchesFunc != nil {
 		return m.ListBranchesFunc()
@@ -75,7 +77,7 @@ func (m *MockRepository) ListBranches() ([]BranchInfo, error) {
 	return []BranchInfo{{Name: "main", IsCurrent: true}}, nil
 }
 
-func (m *MockRepository) Diff(staged bool) (string, error) {
+func (m *MockRepository) Diff(ctx context.Context, staged bool) (string, error) {
 	m.Calls = append(m.Calls, "Diff")
 	if m.DiffFunc != nil {
 		return m.DiffFunc(staged)
@@ -83,7 +85,7 @@ func (m *MockRepository) Diff(staged bool) (string, error) {
 	return "", nil
 }
 
-func (m *MockRepository) DiffStat(staged bool) (string, error) {
+func (m *MockRepository) DiffStat(ctx context.Context, staged bool) (string, error) {
 	m.Calls = append(m.Calls, "DiffStat")
 	if m.DiffStatFunc != nil {
 		return m.DiffStatFunc(staged)
@@ -91,15 +93,15 @@ func (m *MockRepository) DiffStat(staged bool) (string, error) {
 	return "", nil
 }
 
-func (m *MockRepository) Remote() string {
+func (m *MockRepository) Remote(ctx context.Context) (string, error) {
 	m.Calls = append(m.Calls, "Remote")
 	if m.RemoteFunc != nil {
 		return m.RemoteFunc()
 	}
-	return "https://github.com/test/repo.git"
+	return "https://github.com/test/repo.git", nil
 }
 
-func (m *MockRepository) LastCommit() (*Commit, error) {
+func (m *MockRepository) LastCommit(ctx context.Context) (*Commit, error) {
 	m.Calls = append(m.Calls, "LastCommit")
 	if m.LastCommitFunc != nil {
 		return m.LastCommitFunc()
@@ -107,7 +109,7 @@ func (m *MockRepository) LastCommit() (*Commit, error) {
 	return &Commit{Hash: "abc123", Message: "test commit"}, nil
 }
 
-func (m *MockRepository) Add(files ...string) error {
+func (m *MockRepository) Add(ctx context.Context, files ...string) error {
 	m.Calls = append(m.Calls, "Add")
 	if m.AddFunc != nil {
 		return m.AddFunc(files...)
@@ -115,7 +117,7 @@ func (m *MockRepository) Add(files ...string) error {
 	return nil
 }
 
-func (m *MockRepository) Commit(message string, all bool) error {
+func (m *MockRepository) Commit(ctx context.Context, message string, all bool) error {
 	m.Calls = append(m.Calls, "Commit")
 	if m.CommitFunc != nil {
 		return m.CommitFunc(message, all)
@@ -123,7 +125,7 @@ func (m *MockRepository) Commit(message string, all bool) error {
 	return nil
 }
 
-func (m *MockRepository) Push(force bool) error {
+func (m *MockRepository) Push(ctx context.Context, force bool) error {
 	m.Calls = append(m.Calls, "Push")
 	if m.PushFunc != nil {
 		return m.PushFunc(force)
@@ -131,7 +133,7 @@ func (m *MockRepository) Push(force bool) error {
 	return nil
 }
 
-func (m *MockRepository) Pull() error {
+func (m *MockRepository) Pull(ctx context.Context) error {
 	m.Calls = append(m.Calls, "Pull")
 	if m.PullFunc != nil {
 		return m.PullFunc()
@@ -139,7 +141,7 @@ func (m *MockRepository) Pull() error {
 	return nil
 }
 
-func (m *MockRepository) Fetch() error {
+func (m *MockRepository) Fetch(ctx context.Context) error {
 	m.Calls = append(m.Calls, "Fetch")
 	if m.FetchFunc != nil {
 		return m.FetchFunc()
@@ -147,7 +149,7 @@ func (m *MockRepository) Fetch() error {
 	return nil
 }
 
-func (m *MockRepository) CreateBranch(name string) error {
+func (m *MockRepository) CreateBranch(ctx context.Context, name string) error {
 	m.Calls = append(m.Calls, "CreateBranch")
 	if m.CreateBranchFunc != nil {
 		return m.CreateBranchFunc(name)
@@ -155,7 +157,7 @@ func (m *MockRepository) CreateBranch(name string) error {
 	return nil
 }
 
-func (m *MockRepository) SwitchBranch(name string) error {
+func (m *MockRepository) SwitchBranch(ctx context.Context, name string) error {
 	m.Calls = append(m.Calls, "SwitchBranch")
 	if m.SwitchBranchFunc != nil {
 		return m.SwitchBranchFunc(name)
@@ -163,7 +165,7 @@ func (m *MockRepository) SwitchBranch(name string) error {
 	return nil
 }
 
-func (m *MockRepository) CreateAndSwitch(name string) error {
+func (m *MockRepository) CreateAndSwitch(ctx context.Context, name string) error {
 	m.Calls = append(m.Calls, "CreateAndSwitch")
 	if m.CreateAndSwitchFunc != nil {
 		return m.CreateAndSwitchFunc(name)
@@ -171,7 +173,7 @@ func (m *MockRepository) CreateAndSwitch(name string) error {
 	return nil
 }
 
-func (m *MockRepository) DeleteBranch(name string, force bool) error {
+func (m *MockRepository) DeleteBranch(ctx context.Context, name string, force bool) error {
 	m.Calls = append(m.Calls, "DeleteBranch")
 	if m.DeleteBranchFunc != nil {
 		return m.DeleteBranchFunc(name, force)
@@ -179,7 +181,7 @@ func (m *MockRepository) DeleteBranch(name string, force bool) error {
 	return nil
 }
 
-func (m *MockRepository) Stash(message string) error {
+func (m *MockRepository) Stash(ctx context.Context, message string) error {
 	m.Calls = append(m.Calls, "Stash")
 	if m.StashFunc != nil {
 		return m.StashFunc(message)
@@ -187,7 +189,7 @@ func (m *MockRepository) Stash(message string) error {
 	return nil
 }
 
-func (m *MockRepository) StashPop() error {
+func (m *MockRepository) StashPop(ctx context.Context) error {
 	m.Calls = append(m.Calls, "StashPop")
 	if m.StashPopFunc != nil {
 		return m.StashPopFunc()
@@ -195,7 +197,7 @@ func (m *MockRepository) StashPop() error {
 	return nil
 }
 
-func (m *MockRepository) StashList() ([]string, error) {
+func (m *MockRepository) StashList(ctx context.Context) ([]string, error) {
 	m.Calls = append(m.Calls, "StashList")
 	if m.StashListFunc != nil {
 		return m.StashListFunc()
@@ -203,7 +205,7 @@ func (m *MockRepository) StashList() ([]string, error) {
 	return []string{}, nil
 }
 
-func (m *MockRepository) StashDrop(index int) error {
+func (m *MockRepository) StashDrop(ctx context.Context, index int) error {
 	m.Calls = append(m.Calls, "StashDrop")
 	if m.StashDropFunc != nil {
 		return m.StashDropFunc(index)
@@ -211,7 +213,7 @@ func (m *MockRepository) StashDrop(index int) error {
 	return nil
 }
 
-func (m *MockRepository) Reset(hard bool, ref string) error {
+func (m *MockRepository) Reset(ctx context.Context, hard bool, ref string) error {
 	m.Calls = append(m.Calls, "Reset")
 	if m.ResetFunc != nil {
 		return m.ResetFunc(hard, ref)
@@ -219,7 +221,7 @@ func (m *MockRepository) Reset(hard bool, ref string) error {
 	return nil
 }
 
-func (m *MockRepository) ResetFile(file string) error {
+func (m *MockRepository) ResetFile(ctx context.Context, file string) error {
 	m.Calls = append(m.Calls, "ResetFile")
 	if m.ResetFileFunc != nil {
 		return m.ResetFileFunc(file)

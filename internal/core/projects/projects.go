@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -163,7 +164,7 @@ func Analyze(path string) *Project {
 	// Get git branch
 	if project.HasGit {
 		if repo, err := git.Open(path); err == nil {
-			project.GitBranch = repo.CurrentBranch()
+			project.GitBranch = repo.CurrentBranch(context.Background())
 		}
 	}
 
