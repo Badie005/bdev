@@ -297,7 +297,7 @@ func (e *Engine) Save(wf *Workflow) error {
 	}
 
 	path := filepath.Join(e.WorkflowDir, wf.Name+".yaml")
-	return os.WriteFile(path, data, 0644)
+	return os.WriteFile(path, data, 0600)
 }
 
 // Delete removes a workflow
