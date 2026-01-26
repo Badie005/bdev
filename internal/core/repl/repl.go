@@ -24,7 +24,7 @@ type REPL struct {
 }
 
 // Start initializes and runs the REPL
-func Start(rootCmd *cobra.Command) {
+func Start(rootCmd *cobra.Command) error {
 	r := &REPL{
 		rootCmd: rootCmd,
 		session: session.Get(),
@@ -32,11 +32,14 @@ func Start(rootCmd *cobra.Command) {
 	}
 
 	// Ensure directories exist
-	_ = r.config.EnsureDirectories()
+	if err := r.config.EnsureDirectories(); err != nil {
+		return err
+	}
 
 	r.setupReadline()
 	r.printBanner()
 	r.run()
+	return nil
 }
 
 func (r *REPL) setupReadline() {

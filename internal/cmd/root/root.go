@@ -38,9 +38,9 @@ var rootCmd = &cobra.Command{
 			color.NoColor = true
 		}
 	},
-	Run: func(cmd *cobra.Command, _ []string) {
+	RunE: func(cmd *cobra.Command, _ []string) error {
 		// No args = start interactive REPL
-		repl.Start(cmd)
+		return repl.Start(cmd)
 	},
 }
 

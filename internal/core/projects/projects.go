@@ -94,12 +94,12 @@ type GoMod struct {
 
 // Scan scans a directory for projects
 func Scan(rootDir string) ([]Project, error) {
-	projects := make([]Project, 0)
-
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
 		return nil, err
 	}
+
+	projects := make([]Project, 0, len(entries))
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
@@ -169,37 +169,37 @@ func Analyze(path string) *Project {
 
 	return project
 }
+var projectChecks = []struct {
+	file    string
+	ptype   ProjectType
+	content func(string) ProjectType
+}{
+	{"next.config.js", TypeNextJS, nil},
+	{"next.config.ts", TypeNextJS, nil},
+	{"next.config.mjs", TypeNextJS, nil},
+	{"nuxt.config.js", TypeNuxt, nil},
+	{"nuxt.config.ts", TypeNuxt, nil},
+	{"svelte.config.js", TypeSvelte, nil},
+	{"astro.config.mjs", TypeAstro, nil},
+	{"vue.config.js", TypeVue, nil},
+	{"angular.json", TypeAngular, nil},
+	{"bun.lockb", TypeNode, nil}, // Bun project, usually JS/TS
+	{"go.mod", TypeGo, nil},
+	{"Cargo.toml", TypeRust, nil},
+	{"composer.json", TypePHP, detectComposer}, // Generic PHP or Laravel
+	{"pyproject.toml", TypePython, nil},
+	{"requirements.txt", TypePython, nil},
+	{"manage.py", TypeDjango, nil},
+	{"pom.xml", TypeJava, nil},
+	{"build.gradle", TypeJava, nil},
+	{"CMakeLists.txt", TypeCpp, nil},
+	{"Makefile", TypeCpp, nil}, // Heuristic, usually C/C++ or Go
+	{"index.html", TypeStatic, nil},
+}
+
 func Detect(path string) ProjectType {
 	// 1. PRIMARY: Check for specific config files
-	checks := []struct {
-		file    string
-		ptype   ProjectType
-		content func(string) ProjectType
-	}{
-		{"next.config.js", TypeNextJS, nil},
-		{"next.config.ts", TypeNextJS, nil},
-		{"next.config.mjs", TypeNextJS, nil},
-		{"nuxt.config.js", TypeNuxt, nil},
-		{"nuxt.config.ts", TypeNuxt, nil},
-		{"svelte.config.js", TypeSvelte, nil},
-		{"astro.config.mjs", TypeAstro, nil},
-		{"vue.config.js", TypeVue, nil},
-		{"angular.json", TypeAngular, nil},
-		{"bun.lockb", TypeNode, nil}, // Bun project, usually JS/TS
-		{"go.mod", TypeGo, nil},
-		{"Cargo.toml", TypeRust, nil},
-		{"composer.json", TypePHP, detectComposer}, // Generic PHP or Laravel
-		{"pyproject.toml", TypePython, nil},
-		{"requirements.txt", TypePython, nil},
-		{"manage.py", TypeDjango, nil},
-		{"pom.xml", TypeJava, nil},
-		{"build.gradle", TypeJava, nil},
-		{"CMakeLists.txt", TypeCpp, nil},
-		{"Makefile", TypeCpp, nil}, // Heuristic, usually C/C++ or Go
-		{"index.html", TypeStatic, nil},
-	}
-
-	for _, check := range checks {
+	for _, check := range projectChecks {
 		filePath := filepath.Join(path, check.file)
 		if _, err := os.Stat(filePath); err == nil {
 			if check.content != nil {

@@ -97,10 +97,12 @@ type Config struct {
 	Temperature float64
 }
 
+const DefaultBaseURL = "http://localhost:11434"
+
 // DefaultConfig returns sensible defaults
 func DefaultConfig() Config {
 	return Config{
-		BaseURL:     "http://localhost:11434",
+		BaseURL:     DefaultBaseURL,
 		Model:       "llama3.2",
 		Fallback:    "phi3:mini",
 		Timeout:     120 * time.Second,

@@ -734,7 +734,10 @@ func TestRepository_Remote_Integration(t *testing.T) {
 	}
 
 	// No remote initially
-	remote := repo.Remote()
+	remote, err := repo.Remote()
+	if err == nil {
+		t.Errorf("Remote() expected error when no remote, got nil")
+	}
 	if remote != "" {
 		t.Errorf("Remote() = %q, want empty", remote)
 	}
@@ -742,7 +745,10 @@ func TestRepository_Remote_Integration(t *testing.T) {
 	// Add a remote
 	runGit(t, dir, "remote", "add", "origin", "https://github.com/test/repo.git")
 
-	remote = repo.Remote()
+	remote, err = repo.Remote()
+	if err != nil {
+		t.Errorf("Remote() error = %v", err)
+	}
 	if remote != "https://github.com/test/repo.git" {
 		t.Errorf("Remote() = %q, want 'https://github.com/test/repo.git'", remote)
 	}

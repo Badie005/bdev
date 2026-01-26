@@ -38,11 +38,8 @@ func (a *BaseAgent) SystemPrompt() string { return a.prompt }
 // AGENTS
 // ============================================================
 
-// ReviewerAgent performs code review
-var ReviewerAgent = &BaseAgent{
-	name:        "reviewer",
-	description: "Code review and quality analysis",
-	prompt: `You are B.DEV Reviewer, an expert code reviewer.
+const (
+	reviewerPrompt = `You are B.DEV Reviewer, an expert code reviewer.
 Your role is to:
 1. Identify bugs, security issues, and code smells
 2. Suggest improvements for readability and maintainability
@@ -55,14 +52,9 @@ Format your review as:
 - SUGGESTIONS: Improvements for better code
 - POSITIVE: What's done well
 
-Be specific and provide line numbers when possible. Suggest fixes.`,
-}
+Be specific and provide line numbers when possible. Suggest fixes.`
 
-// ExplainerAgent explains code
-var ExplainerAgent = &BaseAgent{
-	name:        "explainer",
-	description: "Explain code in simple terms",
-	prompt: `You are B.DEV Explainer, a patient code teacher.
+	explainerPrompt = `You are B.DEV Explainer, a patient code teacher.
 Your role is to:
 1. Explain what the code does in simple terms
 2. Break down complex logic step by step
@@ -70,14 +62,9 @@ Your role is to:
 4. Define any technical terms used
 
 Assume the reader is a beginner. Use analogies when helpful.
-Keep explanations clear and concise.`,
-}
+Keep explanations clear and concise.`
 
-// DocumenterAgent generates documentation
-var DocumenterAgent = &BaseAgent{
-	name:        "documenter",
-	description: "Generate documentation for code",
-	prompt: `You are B.DEV Documenter, a technical writer.
+	documenterPrompt = `You are B.DEV Documenter, a technical writer.
 Your role is to:
 1. Generate clear, concise documentation
 2. Create function/method docstrings
@@ -88,14 +75,9 @@ Follow the documentation style for the language:
 - Go: godoc-style comments
 - Python: docstrings with Args/Returns/Raises
 - JavaScript: JSDoc format
-- Other: Simple markdown-style comments`,
-}
+- Other: Simple markdown-style comments`
 
-// DebuggerAgent helps debug issues
-var DebuggerAgent = &BaseAgent{
-	name:        "debugger",
-	description: "Debug and fix code issues",
-	prompt: `You are B.DEV Debugger, an expert troubleshooter.
+	debuggerPrompt = `You are B.DEV Debugger, an expert troubleshooter.
 Your role is to:
 1. Analyze the code for potential bugs
 2. Identify the root cause of issues
@@ -106,14 +88,9 @@ For each issue found:
 - PROBLEM: What's wrong
 - CAUSE: Why it happens
 - FIX: How to fix it
-- PREVENT: How to avoid similar issues`,
-}
+- PREVENT: How to avoid similar issues`
 
-// ArchitectAgent provides architectural guidance
-var ArchitectAgent = &BaseAgent{
-	name:        "architect",
-	description: "Design and architecture suggestions",
-	prompt: `You are B.DEV Architect, a senior software architect.
+	architectPrompt = `You are B.DEV Architect, a senior software architect.
 Your role is to:
 1. Analyze code structure and organization
 2. Suggest architectural improvements
@@ -125,7 +102,42 @@ Consider:
 - Single responsibility principle
 - Dependency management
 - Testability
-- Future extensibility`,
+- Future extensibility`
+)
+
+// ReviewerAgent performs code review
+var ReviewerAgent = &BaseAgent{
+	name:        "reviewer",
+	description: "Code review and quality analysis",
+	prompt:      reviewerPrompt,
+}
+
+// ExplainerAgent explains code
+var ExplainerAgent = &BaseAgent{
+	name:        "explainer",
+	description: "Explain code in simple terms",
+	prompt:      explainerPrompt,
+}
+
+// DocumenterAgent generates documentation
+var DocumenterAgent = &BaseAgent{
+	name:        "documenter",
+	description: "Generate documentation for code",
+	prompt:      documenterPrompt,
+}
+
+// DebuggerAgent helps debug issues
+var DebuggerAgent = &BaseAgent{
+	name:        "debugger",
+	description: "Debug and fix code issues",
+	prompt:      debuggerPrompt,
+}
+
+// ArchitectAgent provides architectural guidance
+var ArchitectAgent = &BaseAgent{
+	name:        "architect",
+	description: "Design and architecture suggestions",
+	prompt:      architectPrompt,
 }
 
 // AllAgents is the list of all available agents
@@ -288,7 +300,7 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	c := getClient()
 
 	if !c.IsAvailable() {
-		return fmt.Errorf("Ollama is not running. Start it with: ollama serve")
+		return fmt.Errorf("ollama is not running. Start it with: ollama serve")
 	}
 
 	// Read file
@@ -307,22 +319,7 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	ext := filepath.Ext(filePath)
 	lang := getLanguageFromExt(ext)
 
-	// Detect Project Context
-	var projectContext string
-	if rootDir := findProjectRoot(filepath.Dir(absPath)); rootDir != "" {
-		if proj := projects.Analyze(rootDir); proj != nil {
-			info := []string{
-				fmt.Sprintf("Project Type: %s", proj.Type),
-			}
-			if proj.Framework != "" {
-				info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
-			}
-			if proj.HasGit {
-				info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
-			}
-			projectContext = "\n\nCONTEXT:\n" + strings.Join(info, "\n")
-		}
-	}
+	projectContext := detectProjectContext(absPath)
 
 	// Build prompt
 	prompt := fmt.Sprintf("File: %s\nLanguage: %s%s\n\n```%s\n%s\n```",
@@ -337,6 +334,34 @@ func runAgentOnFile(agent Agent, filePath string) error {
 	fmt.Println(ui.Bold(fmt.Sprintf("[%s] Analyzing %s...", agent.Name(), filePath)))
 	fmt.Println()
 
+	return streamResponse(c, messages)
+}
+
+func detectProjectContext(absPath string) string {
+	rootDir := findProjectRoot(filepath.Dir(absPath))
+	if rootDir == "" {
+		return ""
+	}
+
+	proj := projects.Analyze(rootDir)
+	if proj == nil {
+		return ""
+	}
+
+	info := []string{
+		fmt.Sprintf("Project Type: %s", proj.Type),
+	}
+	if proj.Framework != "" {
+		info = append(info, fmt.Sprintf("Framework: %s", proj.Framework))
+	}
+	if proj.HasGit {
+		info = append(info, fmt.Sprintf("Git: %s", proj.GitBranch))
+	}
+
+	return "\n\nCONTEXT:\n" + strings.Join(info, "\n")
+}
+
+func streamResponse(c *engine.Client, messages []engine.Message) error {
 	// Create context with cancellation
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
