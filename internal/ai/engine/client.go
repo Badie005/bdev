@@ -100,12 +100,12 @@ type Config struct {
 // DefaultConfig returns sensible defaults
 func DefaultConfig() Config {
 	return Config{
-		BaseURL:     "http://localhost:11434",
-		Model:       "llama3.2",
-		Fallback:    "phi3:mini",
-		Timeout:     120 * time.Second,
+		BaseURL:     DefaultBaseURL,
+		Model:       DefaultModel,
+		Fallback:    DefaultFallbackModel,
+		Timeout:     DefaultTimeout,
 		MaxRetries:  3,
-		Temperature: 0.7,
+		Temperature: DefaultTemperature,
 	}
 }
 
@@ -129,7 +129,7 @@ func (c *Client) IsAvailable() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+"/api/tags", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+APIPathTags, nil)
 	if err != nil {
 		return false
 	}
@@ -153,7 +153,7 @@ func (c *Client) ListModels() ([]ModelInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+"/api/tags", http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.BaseURL+APIPathTags, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -240,7 +240,7 @@ func (c *Client) ChatSync(ctx context.Context, messages []Message) (string, erro
 		return "", err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/api/chat", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+APIPathChat, bytes.NewReader(body))
 	if err != nil {
 		return "", err
 	}
@@ -267,7 +267,7 @@ func (c *Client) streamChat(ctx context.Context, req ChatRequest, output chan<- 
 		return err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/api/chat", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+APIPathChat, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -280,7 +280,10 @@ func (c *Client) streamChat(ctx context.Context, req ChatRequest, output chan<- 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("Ollama error (%d): failed to read body: %w", resp.StatusCode, err)
+		}
 		return fmt.Errorf("Ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
@@ -355,7 +358,7 @@ func (c *Client) streamGenerate(ctx context.Context, req GenerateRequest, output
 		return err
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+"/api/generate", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, "POST", c.BaseURL+APIPathGenerate, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -366,6 +369,14 @@ func (c *Client) streamGenerate(ctx context.Context, req GenerateRequest, output
 		return fmt.Errorf("failed to connect to Ollama: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("Ollama error (%d): failed to read body: %w", resp.StatusCode, err)
+		}
+		return fmt.Errorf("Ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
+	}
 
 	reader := bufio.NewReader(resp.Body)
 	for {

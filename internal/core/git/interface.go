@@ -6,76 +6,76 @@ import "context"
 // This interface enables dependency injection and mocking in tests.
 type Repo interface {
 	// Status returns the current repository status
-	Status() (*Status, error)
+	Status(ctx context.Context) (*Status, error)
 
 	// CurrentBranch returns the name of the current branch
-	CurrentBranch() string
+	CurrentBranch(ctx context.Context) string
 
 	// Log returns the commit history
-	Log(count int) ([]Commit, error)
+	Log(ctx context.Context, count int) ([]Commit, error)
 
 	// LogGraph returns commit history with ASCII graph
-	LogGraph(count int) (string, error)
+	LogGraph(ctx context.Context, count int) (string, error)
 
 	// ListBranches returns all local and remote branches
-	ListBranches() ([]BranchInfo, error)
+	ListBranches(ctx context.Context) ([]BranchInfo, error)
 
 	// Diff returns the diff output
-	Diff(staged bool) (string, error)
+	Diff(ctx context.Context, staged bool) (string, error)
 
 	// DiffStat returns diff statistics
-	DiffStat(staged bool) (string, error)
+	DiffStat(ctx context.Context, staged bool) (string, error)
 
 	// Remote returns the origin remote URL
-	Remote() string
+	Remote(ctx context.Context) string
 
 	// LastCommit returns the most recent commit
-	LastCommit() (*Commit, error)
+	LastCommit(ctx context.Context) (*Commit, error)
 
 	// Add stages files for commit
-	Add(files ...string) error
+	Add(ctx context.Context, files ...string) error
 
 	// Commit creates a new commit with the given message
-	Commit(message string, all bool) error
+	Commit(ctx context.Context, message string, all bool) error
 
 	// Push pushes commits to remote
-	Push(force bool) error
+	Push(ctx context.Context, force bool) error
 
 	// Pull pulls changes from remote
-	Pull() error
+	Pull(ctx context.Context) error
 
 	// Fetch fetches from all remotes
-	Fetch() error
+	Fetch(ctx context.Context) error
 
 	// CreateBranch creates a new branch
-	CreateBranch(name string) error
+	CreateBranch(ctx context.Context, name string) error
 
 	// SwitchBranch switches to an existing branch
-	SwitchBranch(name string) error
+	SwitchBranch(ctx context.Context, name string) error
 
 	// CreateAndSwitch creates a new branch and switches to it
-	CreateAndSwitch(name string) error
+	CreateAndSwitch(ctx context.Context, name string) error
 
 	// DeleteBranch deletes a branch
-	DeleteBranch(name string, force bool) error
+	DeleteBranch(ctx context.Context, name string, force bool) error
 
 	// Stash stashes current changes
-	Stash(message string) error
+	Stash(ctx context.Context, message string) error
 
 	// StashPop pops the latest stash
-	StashPop() error
+	StashPop(ctx context.Context) error
 
 	// StashList lists all stashes
-	StashList() ([]string, error)
+	StashList(ctx context.Context) ([]string, error)
 
 	// StashDrop drops a stash by index
-	StashDrop(index int) error
+	StashDrop(ctx context.Context, index int) error
 
 	// Reset resets changes
-	Reset(hard bool, ref string) error
+	Reset(ctx context.Context, hard bool, ref string) error
 
 	// ResetFile unstages a specific file
-	ResetFile(file string) error
+	ResetFile(ctx context.Context, file string) error
 }
 
 // RepoOpener is a factory interface for opening repositories
@@ -87,11 +87,3 @@ type RepoOpener interface {
 
 // Ensure Repository implements Repo interface
 var _ Repo = (*Repository)(nil)
-
-// ContextualRepo extends Repo with context-aware operations
-// This is for future use with cancellation and timeouts
-type ContextualRepo interface {
-	Repo
-	StatusWithContext(ctx context.Context) (*Status, error)
-	CommitWithContext(ctx context.Context, message string, all bool) error
-}

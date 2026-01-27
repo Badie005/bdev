@@ -47,7 +47,7 @@ func listCmd() *cobra.Command {
 			cfg := config.Get()
 			projectsDir := cfg.Paths.Projects
 
-			projectList, err := projects.Scan(projectsDir)
+			projectList, err := projects.Scan(cmd.Context(), projectsDir)
 			if err != nil {
 				return err
 			}
@@ -133,7 +133,7 @@ func runCmd() *cobra.Command {
 			}
 
 			projectPath := filepath.Join(cfg.Paths.Projects, projectName)
-			project := projects.Analyze(projectPath)
+			project := projects.Analyze(cmd.Context(), projectPath)
 			if project == nil {
 				return fmt.Errorf("project not found: %s", projectName)
 			}
@@ -190,7 +190,7 @@ func findCmd() *cobra.Command {
 			cfg := config.Get()
 			query := args[0]
 
-			projectList, err := projects.Scan(cfg.Paths.Projects)
+			projectList, err := projects.Scan(cmd.Context(), cfg.Paths.Projects)
 			if err != nil {
 				return err
 			}
@@ -237,7 +237,7 @@ func describeCmd() *cobra.Command {
 			projectName := args[0]
 
 			projectPath := filepath.Join(cfg.Paths.Projects, projectName)
-			project := projects.Analyze(projectPath)
+			project := projects.Analyze(cmd.Context(), projectPath)
 			if project == nil {
 				return fmt.Errorf("project not found: %s", projectName)
 			}

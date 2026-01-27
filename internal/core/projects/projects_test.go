@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -651,12 +652,13 @@ func TestProject_ScriptList(t *testing.T) {
 // ==============================================================
 
 func TestAnalyze(t *testing.T) {
+	ctx := context.Background()
 	t.Run("go_project", func(t *testing.T) {
 		dir := t.TempDir()
 		createFile(t, dir, "go.mod", "module test\n\ngo 1.21\n")
 		createFile(t, dir, "main.go", "package main\n")
 
-		project := Analyze(dir)
+		project := Analyze(ctx, dir)
 		if project == nil {
 			t.Fatal("Analyze() returned nil")
 		}
@@ -669,7 +671,7 @@ func TestAnalyze(t *testing.T) {
 	})
 
 	t.Run("nonexistent_path", func(t *testing.T) {
-		project := Analyze("/nonexistent/path/12345")
+		project := Analyze(ctx, "/nonexistent/path/12345")
 		if project != nil {
 			t.Error("Analyze() should return nil for nonexistent path")
 		}
@@ -684,7 +686,7 @@ func TestAnalyze(t *testing.T) {
 			"scripts": {"dev": "next dev", "build": "next build"}
 		}`)
 
-		project := Analyze(dir)
+		project := Analyze(ctx, dir)
 		if project == nil {
 			t.Fatal("Analyze() returned nil")
 		}
@@ -701,6 +703,7 @@ func TestAnalyze(t *testing.T) {
 }
 
 func TestScan(t *testing.T) {
+	ctx := context.Background()
 	t.Run("multiple_projects", func(t *testing.T) {
 		rootDir := t.TempDir()
 
@@ -720,7 +723,7 @@ func TestScan(t *testing.T) {
 		// Create node_modules (should be skipped)
 		os.Mkdir(filepath.Join(rootDir, "node_modules"), 0o755)
 
-		projects, err := Scan(rootDir)
+		projects, err := Scan(ctx, rootDir)
 		if err != nil {
 			t.Fatalf("Scan() error = %v", err)
 		}
@@ -733,7 +736,7 @@ func TestScan(t *testing.T) {
 	t.Run("empty_directory", func(t *testing.T) {
 		rootDir := t.TempDir()
 
-		projects, err := Scan(rootDir)
+		projects, err := Scan(ctx, rootDir)
 		if err != nil {
 			t.Fatalf("Scan() error = %v", err)
 		}
@@ -744,7 +747,7 @@ func TestScan(t *testing.T) {
 	})
 
 	t.Run("nonexistent_directory", func(t *testing.T) {
-		_, err := Scan("/nonexistent/path/12345")
+		_, err := Scan(ctx, "/nonexistent/path/12345")
 		if err == nil {
 			t.Error("Scan() should return error for nonexistent path")
 		}

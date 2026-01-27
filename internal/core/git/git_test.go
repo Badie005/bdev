@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -429,6 +430,7 @@ func TestIsRepo(t *testing.T) {
 
 func TestRepository_Status_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	// Create initial commit
 	createFile(t, dir, "initial.txt", "initial content")
@@ -441,7 +443,7 @@ func TestRepository_Status_Integration(t *testing.T) {
 	}
 
 	t.Run("clean_repo", func(t *testing.T) {
-		status, err := repo.Status()
+		status, err := repo.Status(ctx)
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
@@ -456,7 +458,7 @@ func TestRepository_Status_Integration(t *testing.T) {
 	t.Run("modified_file", func(t *testing.T) {
 		createFile(t, dir, "initial.txt", "modified content")
 
-		status, err := repo.Status()
+		status, err := repo.Status(ctx)
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
@@ -474,7 +476,7 @@ func TestRepository_Status_Integration(t *testing.T) {
 	t.Run("untracked_file", func(t *testing.T) {
 		createFile(t, dir, "untracked.txt", "new file")
 
-		status, err := repo.Status()
+		status, err := repo.Status(ctx)
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
@@ -493,7 +495,7 @@ func TestRepository_Status_Integration(t *testing.T) {
 		createFile(t, dir, "staged.txt", "staged content")
 		runGit(t, dir, "add", "staged.txt")
 
-		status, err := repo.Status()
+		status, err := repo.Status(ctx)
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
@@ -512,6 +514,7 @@ func TestRepository_Status_Integration(t *testing.T) {
 
 func TestRepository_CurrentBranch_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	// Need at least one commit to have a branch
 	createFile(t, dir, "test.txt", "content")
@@ -523,15 +526,15 @@ func TestRepository_CurrentBranch_Integration(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 
-	branch := repo.CurrentBranch()
+	branch := repo.CurrentBranch(ctx)
 	// Git 2.28+ defaults to "main", older versions use "master"
 	if branch != "main" && branch != "master" {
 		t.Errorf("CurrentBranch() = %q, want 'main' or 'master'", branch)
 	}
 
 	// Test caching
-	firstCall := repo.CurrentBranch()
-	secondCall := repo.CurrentBranch()
+	firstCall := repo.CurrentBranch(ctx)
+	secondCall := repo.CurrentBranch(ctx)
 	if firstCall != secondCall {
 		t.Errorf("CurrentBranch() not cached: %q != %q", firstCall, secondCall)
 	}
@@ -539,6 +542,7 @@ func TestRepository_CurrentBranch_Integration(t *testing.T) {
 
 func TestRepository_Commit_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	repo, err := Open(dir)
 	if err != nil {
@@ -549,7 +553,7 @@ func TestRepository_Commit_Integration(t *testing.T) {
 		createFile(t, dir, "file1.txt", "content1")
 		runGit(t, dir, "add", "file1.txt")
 
-		err := repo.Commit("test commit", false)
+		err := repo.Commit(ctx, "test commit", false)
 		if err != nil {
 			t.Fatalf("Commit() error = %v", err)
 		}
@@ -564,7 +568,7 @@ func TestRepository_Commit_Integration(t *testing.T) {
 	t.Run("commit_all", func(t *testing.T) {
 		createFile(t, dir, "file1.txt", "modified content")
 
-		err := repo.Commit("commit all", true)
+		err := repo.Commit(ctx, "commit all", true)
 		if err != nil {
 			t.Fatalf("Commit(all=true) error = %v", err)
 		}
@@ -576,7 +580,7 @@ func TestRepository_Commit_Integration(t *testing.T) {
 	})
 
 	t.Run("commit_nothing_staged_fails", func(t *testing.T) {
-		err := repo.Commit("should fail", false)
+		err := repo.Commit(ctx, "should fail", false)
 		if err == nil {
 			t.Error("Commit() with nothing staged should fail")
 		}
@@ -585,6 +589,7 @@ func TestRepository_Commit_Integration(t *testing.T) {
 
 func TestRepository_Add_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	repo, err := Open(dir)
 	if err != nil {
@@ -599,12 +604,12 @@ func TestRepository_Add_Integration(t *testing.T) {
 	t.Run("add_specific_file", func(t *testing.T) {
 		createFile(t, dir, "new.txt", "new content")
 
-		err := repo.Add("new.txt")
+		err := repo.Add(ctx, "new.txt")
 		if err != nil {
 			t.Fatalf("Add() error = %v", err)
 		}
 
-		status, _ := repo.Status()
+		status, _ := repo.Status(ctx)
 		if len(status.Staged) != 1 {
 			t.Errorf("Staged count = %d, want 1", len(status.Staged))
 		}
@@ -617,12 +622,12 @@ func TestRepository_Add_Integration(t *testing.T) {
 		createFile(t, dir, "file1.txt", "content1")
 		createFile(t, dir, "file2.txt", "content2")
 
-		err := repo.Add()
+		err := repo.Add(ctx)
 		if err != nil {
 			t.Fatalf("Add() error = %v", err)
 		}
 
-		status, _ := repo.Status()
+		status, _ := repo.Status(ctx)
 		if len(status.Staged) < 2 {
 			t.Errorf("Staged count = %d, want >= 2", len(status.Staged))
 		}
@@ -631,6 +636,7 @@ func TestRepository_Add_Integration(t *testing.T) {
 
 func TestRepository_ListBranches_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	// Create initial commit
 	createFile(t, dir, "test.txt", "content")
@@ -646,7 +652,7 @@ func TestRepository_ListBranches_Integration(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 
-	branches, err := repo.ListBranches()
+	branches, err := repo.ListBranches(ctx)
 	if err != nil {
 		t.Fatalf("ListBranches() error = %v", err)
 	}
@@ -670,6 +676,7 @@ func TestRepository_ListBranches_Integration(t *testing.T) {
 
 func TestRepository_CreateAndSwitchBranch_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	// Create initial commit
 	createFile(t, dir, "test.txt", "content")
@@ -681,7 +688,7 @@ func TestRepository_CreateAndSwitchBranch_Integration(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 
-	err = repo.CreateAndSwitch("feature/new-branch")
+	err = repo.CreateAndSwitch(ctx, "feature/new-branch")
 	if err != nil {
 		t.Fatalf("CreateAndSwitch() error = %v", err)
 	}
@@ -689,7 +696,7 @@ func TestRepository_CreateAndSwitchBranch_Integration(t *testing.T) {
 	// Clear cached branch
 	repo.branch = ""
 
-	branch := repo.CurrentBranch()
+	branch := repo.CurrentBranch(ctx)
 	if branch != "feature/new-branch" {
 		t.Errorf("CurrentBranch() = %q, want 'feature/new-branch'", branch)
 	}
@@ -697,6 +704,7 @@ func TestRepository_CreateAndSwitchBranch_Integration(t *testing.T) {
 
 func TestRepository_Log_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	// Create multiple commits
 	for i := 1; i <= 3; i++ {
@@ -710,7 +718,7 @@ func TestRepository_Log_Integration(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 
-	commits, err := repo.Log(2)
+	commits, err := repo.Log(ctx, 2)
 	if err != nil {
 		t.Fatalf("Log() error = %v", err)
 	}
@@ -727,6 +735,7 @@ func TestRepository_Log_Integration(t *testing.T) {
 
 func TestRepository_Remote_Integration(t *testing.T) {
 	dir := createTestRepo(t)
+	ctx := context.Background()
 
 	repo, err := Open(dir)
 	if err != nil {
@@ -734,7 +743,7 @@ func TestRepository_Remote_Integration(t *testing.T) {
 	}
 
 	// No remote initially
-	remote := repo.Remote()
+	remote := repo.Remote(ctx)
 	if remote != "" {
 		t.Errorf("Remote() = %q, want empty", remote)
 	}
@@ -742,7 +751,7 @@ func TestRepository_Remote_Integration(t *testing.T) {
 	// Add a remote
 	runGit(t, dir, "remote", "add", "origin", "https://github.com/test/repo.git")
 
-	remote = repo.Remote()
+	remote = repo.Remote(ctx)
 	if remote != "https://github.com/test/repo.git" {
 		t.Errorf("Remote() = %q, want 'https://github.com/test/repo.git'", remote)
 	}

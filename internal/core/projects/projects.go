@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -93,13 +94,14 @@ type GoMod struct {
 }
 
 // Scan scans a directory for projects
-func Scan(rootDir string) ([]Project, error) {
-	projects := make([]Project, 0)
-
+func Scan(ctx context.Context, rootDir string) ([]Project, error) {
 	entries, err := os.ReadDir(rootDir)
 	if err != nil {
 		return nil, err
 	}
+
+	// Preallocate slice
+	projects := make([]Project, 0, len(entries))
 
 	for _, entry := range entries {
 		if !entry.IsDir() {
@@ -125,7 +127,7 @@ func Scan(rootDir string) ([]Project, error) {
 		}
 
 		projectPath := filepath.Join(rootDir, entry.Name())
-		project := Analyze(projectPath)
+		project := Analyze(ctx, projectPath)
 		if project != nil {
 			projects = append(projects, *project)
 		}
@@ -140,7 +142,7 @@ func Scan(rootDir string) ([]Project, error) {
 }
 
 // Analyze analyzes a directory and returns project info
-func Analyze(path string) *Project {
+func Analyze(ctx context.Context, path string) *Project {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil
@@ -163,43 +165,46 @@ func Analyze(path string) *Project {
 	// Get git branch
 	if project.HasGit {
 		if repo, err := git.Open(path); err == nil {
-			project.GitBranch = repo.CurrentBranch()
+			project.GitBranch = repo.CurrentBranch(ctx)
 		}
 	}
 
 	return project
 }
+
+type projectCheck struct {
+	file    string
+	ptype   ProjectType
+	content func(string) ProjectType
+}
+
+var projectChecks = []projectCheck{
+	{"next.config.js", TypeNextJS, nil},
+	{"next.config.ts", TypeNextJS, nil},
+	{"next.config.mjs", TypeNextJS, nil},
+	{"nuxt.config.js", TypeNuxt, nil},
+	{"nuxt.config.ts", TypeNuxt, nil},
+	{"svelte.config.js", TypeSvelte, nil},
+	{"astro.config.mjs", TypeAstro, nil},
+	{"vue.config.js", TypeVue, nil},
+	{"angular.json", TypeAngular, nil},
+	{"bun.lockb", TypeNode, nil}, // Bun project, usually JS/TS
+	{"go.mod", TypeGo, nil},
+	{"Cargo.toml", TypeRust, nil},
+	{"composer.json", TypePHP, detectComposer}, // Generic PHP or Laravel
+	{"pyproject.toml", TypePython, nil},
+	{"requirements.txt", TypePython, nil},
+	{"manage.py", TypeDjango, nil},
+	{"pom.xml", TypeJava, nil},
+	{"build.gradle", TypeJava, nil},
+	{"CMakeLists.txt", TypeCpp, nil},
+	{"Makefile", TypeCpp, nil}, // Heuristic, usually C/C++ or Go
+	{"index.html", TypeStatic, nil},
+}
+
 func Detect(path string) ProjectType {
 	// 1. PRIMARY: Check for specific config files
-	checks := []struct {
-		file    string
-		ptype   ProjectType
-		content func(string) ProjectType
-	}{
-		{"next.config.js", TypeNextJS, nil},
-		{"next.config.ts", TypeNextJS, nil},
-		{"next.config.mjs", TypeNextJS, nil},
-		{"nuxt.config.js", TypeNuxt, nil},
-		{"nuxt.config.ts", TypeNuxt, nil},
-		{"svelte.config.js", TypeSvelte, nil},
-		{"astro.config.mjs", TypeAstro, nil},
-		{"vue.config.js", TypeVue, nil},
-		{"angular.json", TypeAngular, nil},
-		{"bun.lockb", TypeNode, nil}, // Bun project, usually JS/TS
-		{"go.mod", TypeGo, nil},
-		{"Cargo.toml", TypeRust, nil},
-		{"composer.json", TypePHP, detectComposer}, // Generic PHP or Laravel
-		{"pyproject.toml", TypePython, nil},
-		{"requirements.txt", TypePython, nil},
-		{"manage.py", TypeDjango, nil},
-		{"pom.xml", TypeJava, nil},
-		{"build.gradle", TypeJava, nil},
-		{"CMakeLists.txt", TypeCpp, nil},
-		{"Makefile", TypeCpp, nil}, // Heuristic, usually C/C++ or Go
-		{"index.html", TypeStatic, nil},
-	}
-
-	for _, check := range checks {
+	for _, check := range projectChecks {
 		filePath := filepath.Join(path, check.file)
 		if _, err := os.Stat(filePath); err == nil {
 			if check.content != nil {

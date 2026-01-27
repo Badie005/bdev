@@ -43,9 +43,9 @@ func NewCommand() *cobra.Command {
 }
 
 // getExecutor scans projects and returns a configured executor
-func getExecutor() (*multi.Executor, error) {
+func getExecutor(ctx context.Context) (*multi.Executor, error) {
 	cfg := config.Get()
-	allProjects, err := projects.Scan(cfg.Paths.Projects)
+	allProjects, err := projects.Scan(ctx, cfg.Paths.Projects)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func execCmd() *cobra.Command {
 		Short: "Execute a command on selected projects",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			execCtx, err := getExecutor()
+			execCtx, err := getExecutor(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -105,15 +105,18 @@ func execCmd() *cobra.Command {
 			fmt.Println(ui.Bold(fmt.Sprintf("Executing on %d projects...", len(execCtx.Projects))))
 			fmt.Println()
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
 
 			// Handle Ctrl+C
 			sigChan := make(chan os.Signal, 1)
 			signal.Notify(sigChan, os.Interrupt)
 			go func() {
-				<-sigChan
-				cancel()
+				select {
+				case <-sigChan:
+					cancel()
+				case <-ctx.Done():
+				}
 			}()
 
 			command := args[0]
@@ -156,12 +159,7 @@ func gitCmd() *cobra.Command {
 		Short: "Execute git command on selected projects",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// We reuse the exec logic manually to avoid command lookup complexity
-			// Or we can just call the exec impl directly?
-			// Let's copy logic for simplicity or extract execution logic.
-
-			// Extracting logic:
-			execCtx, err := getExecutor()
+			execCtx, err := getExecutor(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -187,14 +185,17 @@ func gitCmd() *cobra.Command {
 
 			fmt.Println(ui.Bold(fmt.Sprintf("Running git %s on %d projects...", args[0], len(execCtx.Projects))))
 
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(cmd.Context())
 			defer cancel()
 
 			sigChan := make(chan os.Signal, 1)
 			signal.Notify(sigChan, os.Interrupt)
 			go func() {
-				<-sigChan
-				cancel()
+				select {
+				case <-sigChan:
+					cancel()
+				case <-ctx.Done():
+				}
 			}()
 
 			results := execCtx.Execute(ctx, "git", args)
@@ -226,7 +227,7 @@ func listCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List projects selected by filter",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			execCtx, err := getExecutor()
+			execCtx, err := getExecutor(cmd.Context())
 			if err != nil {
 				return err
 			}
