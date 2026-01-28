@@ -404,13 +404,13 @@ func ParseStatus(output string) *Status {
 
 // ParseLog parses git log output
 func ParseLog(output string) []Commit {
-	commits := make([]Commit, 0)
-
 	if output == "" {
-		return commits
+		return make([]Commit, 0)
 	}
 
 	lines := strings.Split(output, "\n")
+	commits := make([]Commit, 0, len(lines))
+
 	for _, line := range lines {
 		parts := strings.SplitN(line, "|", 6)
 		if len(parts) == 6 {
@@ -430,9 +430,9 @@ func ParseLog(output string) []Commit {
 
 // ParseBranches parses git branch output
 func ParseBranches(output string) []BranchInfo {
-	branches := make([]BranchInfo, 0)
-
 	lines := strings.Split(output, "\n")
+	branches := make([]BranchInfo, 0, len(lines))
+
 	for _, line := range lines {
 		if line == "" {
 			continue

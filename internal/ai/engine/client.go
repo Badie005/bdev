@@ -280,7 +280,10 @@ func (c *Client) streamChat(ctx context.Context, req ChatRequest, output chan<- 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		bodyBytes, _ := io.ReadAll(resp.Body)
+		bodyBytes, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return fmt.Errorf("Ollama error (%d): failed to read body: %v", resp.StatusCode, err)
+		}
 		return fmt.Errorf("Ollama error (%d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
