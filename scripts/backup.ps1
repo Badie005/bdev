@@ -4,7 +4,7 @@
 # ============================================================
 
 param(
-    [string]$Destination = "D:\Backups\B.LAPTOP",
+    [string]$Destination = "$HOME\Backups",
     [switch]$Full,
     [switch]$DryRun
 )

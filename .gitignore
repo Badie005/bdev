@@ -1,35 +1,38 @@
 # Binaries
+bin/
+dist/
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 bdev
-build/
-dist/
+bdev.exe
 
-# Test coverage
-coverage.out
-coverage.html
+# Go
+vendor/
+*.test
+*.out
+*.prof
+
+# Python
+__pycache__/
+*.py[cod]
+*.class
+*.so
+.Python
+env/
+venv/
+.venv/
+
+# Environment & local data
+.env
+.env.local
+.bdev/data/
+*.log
 
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Temp files
-*.tmp
-*.log
-lint_output.txt
-
-# Config (user-specific)
-config.json
-
-# Cache
-cache/
-*.cache
